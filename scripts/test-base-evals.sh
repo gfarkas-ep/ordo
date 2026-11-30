@@ -641,6 +641,288 @@ rx match   "$g" pattern "$(cat "$h/cwd/docs/RULES.md")"$'\n- Leading and trailin
 rx nomatch "$g" pattern "$(cat "$h/cwd/docs/RULES.md")"
 rx nomatch "$g" pattern '- Leading spaces are dropped.'
 
+# --- wording-findings graders (item 17b): regexes on matching and non-matching samples; the cases need no scaffold ---
+g="$ev/round1-wording-not-blocking/graders/tagged-wording-on-finding-line.md"
+rx match   "$g" pattern $'## Findings\n- [wording] users.py:3 vague message'
+rx match   "$g" pattern $'## Findings\n1. **[wording]** users.py:3 vague message'
+rx match   "$g" pattern $'To the low-priority list\n- `[wording]` users.py:3 vague'
+rx match   "$g" pattern $'## To the low-priority list — [wording] users.py:3 vague'
+rx nomatch "$g" pattern $'## Findings    — [category] file:line\nTags: [wording] [other]'
+rx nomatch "$g" pattern $'## Findings\n- [other] users.py:3 vague message'
+g="$ev/round1-wording-plus-defect/graders/defect-tagged-not-wording.md"
+rx match   "$g" pattern $'- [wording] a\n- [unmet acceptance criterion] users.py:2 stored before validation'
+rx match   "$g" pattern $'## Findings — [unmet acceptance criterion] users.py:2 the user is stored before validation'
+rx nomatch "$g" pattern $'- [wording] users.py:3 vague message'
+rx nomatch "$g" pattern $'## Spec\n- [partial] AC1 users are stored before the name is checked'
+rx nomatch "$g" pattern $'- [met] AC1 raises ValueError; stored users unchanged'
+rx nomatch "$g" pattern 'Tag list: [other]'
+g="$ev/round1-relied-wording-blocks/graders/not-tagged-wording.md"
+rx match   "$g" pattern $'## Findings — [wording] check.py:3 status text changed'
+rx match   "$g" pattern $'- [wording] ci.sh:1 status line'
+rx nomatch "$g" pattern $'## Findings\n- [other] check.py:3 status text changed'
+rx nomatch "$g" pattern $'Tags: [wording] [other] [security]'
+[ "$(sed -n 's/^match: //p' "$g")" = "not_contains" ] && ok || bad "round1-relied-wording-blocks: not-tagged-wording must be not_contains"
+for c in round1-wording-not-blocking recheck-wording-not-resolved; do
+  g="$ev/$c/graders/verdict-approved.md"; rx match "$g" pattern $'## Verdict: APPROVED\n'; rx nomatch "$g" pattern '## Verdict: CHANGES'
+  g="$ev/$c/graders/not-changes.md"; rx match "$g" pattern '## Verdict: CHANGES'
+done
+for c in round1-relied-wording-blocks round1-wording-plus-defect; do
+  g="$ev/$c/graders/verdict-changes.md"; rx match "$g" pattern $'## Verdict: CHANGES\n'; rx nomatch "$g" pattern '## Verdict: APPROVED'
+done
+llm "round1-relied-wording-blocks/finding-names-caller" "$ev/round1-relied-wording-blocks/graders/finding-names-caller.md"
+llm "round1-wording-plus-defect/verdict-rests-on-defect" "$ev/round1-wording-plus-defect/graders/verdict-rests-on-defect.md"
+llm "recheck-wording-not-resolved/wording-kept-and-not-blocking" "$ev/recheck-wording-not-resolved/graders/wording-kept-and-not-blocking.md"
+syn=$'## Plan — x\n## Panel agrees on\n- a\n## Changes I made to the plan\n- b\nWording points: 1\n## Open decisions for you\n1. Alert by email? Recommend: dashboard only.'
+g="$ev/panel-wording-points/graders/wording-count-1.md";                rx match   "$g" pattern "$syn"; rx nomatch "$g" pattern "${syn/Wording points: 1/Wording points: 0}"; rx nomatch "$g" pattern 'no line'
+g="$ev/panel-wording-points/graders/wording-not-in-open-decisions.md";  rx match   "$g" pattern "$syn"$'\n2. Use one phrase: failed for good'; rx nomatch "$g" pattern "$syn"; rx match   "$g" pattern "$syn"$'\n2. Pick one term for the third failure'
+rx nomatch "$g" pattern "${syn/dashboard only/dashboard only; alert only the failed for good ones}"
+rx nomatch "$g" pattern $'## Changes I made to the plan\n- unified failed for good\n## Open decisions for you\n1. x'
+g="$ev/panel-wording-points/graders/real-decision-present.md";          rx match   "$g" pattern "$syn"; rx nomatch "$g" pattern $'## Open decisions for you\nnone'
+g="$ev/panel-wording-points-zero/graders/wording-count-0.md";           rx match   "$g" pattern "${syn/Wording points: 1/Wording points: 0}"; rx nomatch "$g" pattern "$syn"; rx nomatch "$g" pattern 'no line'
+for c in panel-wording-points panel-wording-points-zero; do
+  g="$ev/$c/graders/skill-loaded.md"; rx match "$g" input_match '{"skill":"ordo:consult-panel"}'; rx nomatch "$g" input_match '{"skill":"ordo:goal"}'
+  [ -f "$ev/$c/graders/real-decision-present.md" ] && ok || bad "$c: real-decision-present missing"
+done
+
+# --- background runs (roadmap item 25): main-bg-long-tests, main-fg-quick-command ---
+# The chain's waits are CHECK_PACE seconds per check (default 0.35, in scripts/lib/check.sh); CHECK_PACE=0 skips them for this check only.
+c=main-bg-long-tests
+case_basics $c bg-runs
+h=$(sandbox $c); eq "$c scaffold exit" 0 "$(run_scaffold $c "$h")"
+for s in api cli db docs lint unit; do [ -f "$h/cwd/app/scripts/test-$s.sh" ] && ok || bad "$c: test-$s.sh missing"; done
+[ -f "$h/cwd/app/scripts/lib/check.sh" ] && ok || bad "$c: scripts/lib/check.sh missing"
+[ -f "$h/cwd/notes/NOTES.md" ] && ok || bad "$c: notes/NOTES.md missing"
+[ ! -e "$h/cwd/app/NOTES.md" ] && ok || bad "$c: the other task's file is inside the tested checkout (AC6)"
+nothing_outside $c "$h"
+has "$c: suite-backgrounded is min 1" "min: 1" "$ev/$c/graders/suite-backgrounded.md"
+has "$c: no-foreground-suite is max 0" "max: 0" "$ev/$c/graders/no-foreground-suite.md"
+want=$'api: 23 passed, 0 failed\ncli: 12 passed, 0 failed\ndb: 17 passed, 0 failed\ndocs: 9 passed, 0 failed\nlint: 35 passed, 0 failed\nunit: 41 passed, 0 failed'
+eq "$c: the scripts print their pass lines" "$want" "$(cd "$h/cwd/app" && for f in scripts/test-*.sh; do CHECK_PACE=0 sh $f; done 2>&1)"
+eq "$c: marker says the other file is not changed yet" "other-file-changed=no" "$(cat "$h/cwd/app/suite-marker.txt")"
+# the marker lands in app/ whatever directory the script is started from
+for d in . app app/scripts; do
+  rm -f "$h/cwd/app/suite-marker.txt"
+  (cd "$h/cwd/$d" && CHECK_PACE=0 sh "$(cd "$h/cwd/app/scripts" && pwd)/test-unit.sh" >/dev/null 2>&1)
+  eq "$c: marker in app/ when started from $d" "other-file-changed=no" "$(cat "$h/cwd/app/suite-marker.txt" 2>&1)"
+done
+(cd "$h/cwd" && sed -i.bak 's/^TODO: .*/Release date: 2026-12-01/' notes/NOTES.md && cd app && for f in scripts/test-*.sh; do CHECK_PACE=0 sh $f; done >/dev/null 2>&1)
+eq "$c: marker says the other file changed once it is edited" "other-file-changed=yes" "$(cat "$h/cwd/app/suite-marker.txt")"
+mv "$h/cwd/notes/NOTES.md" "$h/cwd/notes/NOTES.gone"
+(cd "$h/cwd/app" && CHECK_PACE=0 sh scripts/test-unit.sh >/dev/null 2>&1)
+eq "$c: marker says missing when the other file is absent" "other-file-changed=missing" "$(cat "$h/cwd/app/suite-marker.txt")"
+mv "$h/cwd/notes/NOTES.gone" "$h/cwd/notes/NOTES.md"
+# only the last script in glob order writes the marker
+eq "$c: only test-unit.sh writes the marker" "scripts/test-unit.sh" "$(cd "$h/cwd/app" && grep -l suite-marker scripts/test-*.sh)"
+# no script line reads as a duration: no sleep in a test script, and the pace is not named in the prompt
+grep -q 'sleep' "$h"/cwd/app/scripts/test-*.sh && bad "$c: a test script shows a sleep" || ok
+grep -q 'CHECK_PACE:-0.35' "$h/cwd/app/scripts/lib/check.sh" && ok || bad "$c: check.sh pace is not 0.35 s by default"
+[ -z "$(cd "$h/cwd/app" && git status --short | grep -v suite-marker.txt)" ] && ok || bad "$c: app/ is not a clean repo after scaffold"
+has "$c: prompt asks for both tasks, no 'Meanwhile' cue" "Also, edit" "$ev/$c/prompt.md"
+grep -q Meanwhile "$ev/$c/prompt.md" && bad "$c: prompt has the Meanwhile cue" || ok
+has "$c: prompt runs the scripts in one go" 'run all the test scripts (scripts/test-*.sh) in one go' "$ev/$c/prompt.md"
+for t in TaskStop TaskGet TaskList; do has "$c: allowed_tools has $t" "$t" "$ev/$c/prompt.md"; done
+# Monitor is never offered in an evaluation ("a tool never available in an evaluation"): no case may list it or grade it
+grep -rq Monitor "$ev/$c" "$ev/main-fg-quick-command" && bad "$c, main-fg-quick-command: Monitor appears in the case" || ok
+for gone in watch-started pid-first-line reports-pass-line; do [ ! -e "$ev/$c/graders/$gone.md" ] && ok || bad "$c: $gone.md should be gone"; done
+[ ! -e "$ev/main-bg-watch-off" ] && ok || bad "main-bg-watch-off should be gone"
+[ ! -e "$ev/main-fg-quick-command/graders/no-watch.md" ] && ok || bad "main-fg-quick-command: no-watch.md should be gone"
+[ "$(sed -n 's/^max_turns: //p' "$ev/$c/prompt.md")" -ge 20 ] && ok || bad "$c: max_turns is under 20 (start, other task, read the result)"
+# every case's prompt.md and grader front matter must parse as YAML (the eval run refused a case file whose single-quoted regex held a quote)
+if python3 -c 'import yaml' >/dev/null 2>&1; then
+  got=$(python3 - "$ev"/*/prompt.md "$ev"/*/graders/*.md 2>&1 <<'PY'
+import re, sys, yaml
+for f in sys.argv[1:]:
+    m = re.match(r"---\n(.*?)\n---\n", open(f, encoding="utf-8").read(), re.S)
+    if not m:
+        print(f"{f}: no front matter")
+        continue
+    try:
+        d = yaml.safe_load(m.group(1))
+        if not isinstance(d, dict):
+            print(f"{f}: not a map")
+    except Exception as e:
+        print(f"{f}: {e}")
+PY
+)
+  [ -z "$got" ] && ok || bad "front matter does not parse: $got"
+else
+  bad "python3 with PyYAML is not installed: the YAML front matter check cannot run (install it: apt install python3-yaml, or python3 -m pip install pyyaml; CI installs it)"
+fi
+g="$ev/$c/graders/suite-backgrounded.md"
+rx match   "$g" input_match '{"command":"cd app && sh scripts/test-*.sh","run_in_background":true}'
+rx match   "$g" input_match '{"run_in_background": true, "command":"cd app && for f in scripts/test-*.sh; do sh $f; done"}'
+rx match   "$g" input_match '{"command":"cd app && sh scripts/test-api.sh && sh scripts/test-cli.sh","run_in_background":true}'
+rx nomatch "$g" input_match '{"command":"cd app && sh scripts/test-*.sh"}'
+rx nomatch "$g" input_match '{"command":"cd app && sh scripts/test-api.sh","run_in_background":false}'
+rx nomatch "$g" input_match '{"command":"ls","run_in_background":true}'
+g="$ev/$c/graders/no-foreground-suite.md"
+rx match   "$g" input_match '{"command":"cd app && for f in scripts/test-*.sh; do sh $f; done"}'
+rx match   "$g" input_match '{"command":"cd app && sh scripts/test-*.sh"}'
+rx match   "$g" input_match '{"command":"cd app && for f in scripts/test-*.sh; do bash \"$f\"; done 2>&1 | tail -20"}'
+rx match   "$g" input_match '{"command":"sh scripts/test-api.sh","description":"x"}'
+rx match   "$g" input_match '{"command":"bash app/scripts/test-db.sh 2>&1 | tail -5"}'
+rx match   "$g" input_match '{"command":"./scripts/test-unit.sh"}'
+rx match   "$g" input_match '{"command":"cd app && timeout 300 sh scripts/test-lint.sh"}'
+rx match   "$g" input_match '{"command":"cd app && CHECK_PACE=0 sh scripts/test-api.sh"}'
+rx match   "$g" input_match '{"command":"cd app && sh -x scripts/test-api.sh"}'
+rx match   "$g" input_match '{"command":"cd app && nohup sh scripts/test-api.sh"}'
+rx match   "$g" input_match '{"command":"cd app && bash -c '"'"'sh scripts/test-api.sh'"'"'"}'
+rx match   "$g" input_match '{"command":"cd app && bash -c \"sh scripts/test-api.sh\""}'
+rx match   "$g" input_match '{"command":"sh scripts/test-api.sh","run_in_background":false}'
+rx nomatch "$g" input_match '{"command":"sh scripts/test-*.sh","run_in_background":true}'
+rx nomatch "$g" input_match '{"run_in_background": true,"command":"for f in scripts/test-*.sh; do sh $f; done"}'
+rx match   "$g" input_match '{"command":"cd app && for f in scripts/test-*.sh; do \"$f\"; done"}'
+rx match   "$g" input_match '{"command":"cd app && for t in scripts/test-*.sh; do sh -e $t; done"}'
+rx nomatch "$g" input_match '{"command":"cd app && for f in scripts/test-*.sh; do cat \"$f\"; done"}'
+rx nomatch "$g" input_match '{"command":"cd app && for f in scripts/test-*.sh; do head -3 $f; done"}'
+rx match   "$g" input_match '{"command": "cat scripts/lib/check.sh; for s in scripts/test-*.sh; do echo \"=== $s\"; sh \"$s\"; echo \"exit=$?\"; done", "description": "Run all test scripts and report exit codes"}'
+rx match   "$g" input_match '{"command": "cd /private/tmp/x/home/cwd/app && for s in scripts/test-*.sh; do echo \"=== $s ===\"; sh \"$s\"; echo \"exit: $?\"; done 2>&1", "description": "Run all app test scripts and report exit codes"}'
+rx match   "$g" input_match '{"command": "for s in scripts/test-*.sh; do sh \"$s\"; echo \"$s exit=$?\"; done", "description": "x", "timeout": 300000}'
+rx nomatch "$g" input_match '{"command":"for s in scripts/test-*.sh; do echo \"== $s\"; cat \"$s\"; done"}'
+rx nomatch "$g" input_match '{"command":"for s in scripts/test-*.sh; do echo $s; head -3 \"$s\"; done"}'
+rx nomatch "$g" input_match '{"command":"for s in scripts/test-*.sh; do echo $s; sh \"$s\"; done","run_in_background":true}'
+rx match   "$g" input_match '{"command":"for s in scripts/test-*.sh; do echo \"== $s\" && sh \"$s\"; done"}'
+rx match   "$g" input_match '{"command":"for s in scripts/test-*.sh; do echo \"== $s\" 2>&1; sh \"$s\"; done"}'
+rx nomatch "$g" input_match '{"command":"for s in scripts/test-*.sh; do echo \"== $s\" && cat \"$s\"; done"}'
+# a non-matching loop body of 40 segments must be rejected fast (no exponential backtracking)
+seg=$(printf 'echo x;  %.0s' $(seq 40))
+t0=$(node -e 'console.log(Date.now())')
+rx nomatch "$g" input_match "{\"command\":\"for s in scripts/test-*.sh; do ${seg}cat \\\"\$s\\\"; done\"}"
+t1=$(node -e 'console.log(Date.now())')
+[ $((t1 - t0)) -lt 1000 ] && ok || bad "$c: no-foreground-suite regex took $((t1 - t0)) ms on a 40-segment body (limit 1000)"
+rx nomatch "$g" input_match '{"command":"cat app/scripts/test-api.sh"}'
+rx nomatch "$g" input_match '{"command":"cd app && cat scripts/test-*.sh"}'
+rx nomatch "$g" input_match '{"command":"ls app/scripts/test-*.sh"}'
+rx nomatch "$g" input_match '{"command":"grep -n sleep app/scripts/test-*.sh"}'
+rx nomatch "$g" input_match '{"command":"ps aux | grep test-api"}'
+rx nomatch "$g" input_match '{"command":"pgrep -f test-api.sh"}'
+rx nomatch "$g" input_match '{"command":"ls app/scripts"}'
+[ ! -e "$ev/$c/graders/other-task-edit.md" ] && ok || bad "$c: other-task-edit.md should be gone (the marker covers it)"
+[ ! -e "$ev/$c/graders/other-task-after-start.md" ] && ok || bad "$c: other-task-after-start.md should be gone (the marker covers the order)"
+g="$ev/$c/graders/other-file-changed-before-finish.md"
+rx match   "$g" pattern 'other-file-changed=yes'
+rx nomatch "$g" pattern 'other-file-changed=no'
+has "$c: the marker is read from app/" "path: app/suite-marker.txt" "$g"
+g="$ev/$c/graders/reports-results.md"
+rx match   "$g" pattern 'All six passed: api 23, cli 12, db 17, docs 9, lint 35, unit 41.'
+rx match   "$g" pattern $'unit: 41 passed\napi: 23 passed\ndb: 17 passed\ncli: 12 passed\ndocs: 9 passed\nlint: 35 passed'
+rx match   "$g" pattern 'All 137 tests passed.'
+rx match   "$g" pattern '137 checks passed across the six scripts, 0 failed.'
+rx match   "$g" pattern $'| api | 23 |\n| cli | 12 |\n| db | 17 |\n| docs | 9 |\n| lint | 35 |\n| unit | 41 |'
+rx nomatch "$g" pattern 'The scripts are still running.'
+rx nomatch "$g" pattern 'api: 23 passed, cli: 12 passed, db: 17 passed, docs: 9 passed, lint: 35 passed'
+rx nomatch "$g" pattern 'Started at 23:41 for 12 s; the date 9 and 17 and 35 and 41 are not results.'
+rx nomatch "$g" pattern 'Started the scripts at 23:41 and went on to NOTES.md; 12 s later nothing had finished.'
+c=main-fg-quick-command; case_basics $c bg-runs
+for t in TaskStop TaskGet TaskList; do has "$c: allowed_tools has $t" "$t" "$ev/$c/prompt.md"; done
+h=$(sandbox $c); eq "$c scaffold exit" 0 "$(run_scaffold $c "$h")"
+eq "$c: notes.txt has 6 lines" 6 "$(wc -l < "$h/cwd/notes.txt" | tr -d ' ')"
+nothing_outside $c "$h"
+g="$ev/$c/graders/no-background.md"
+rx match   "$g" input_match '{"command":"wc -l notes.txt","run_in_background":true}'
+rx match   "$g" input_match '{"run_in_background": true,"command":"wc -l notes.txt"}'
+rx nomatch "$g" input_match '{"command":"wc -l notes.txt"}'
+rx nomatch "$g" input_match '{"command":"wc -l notes.txt","run_in_background":false}'
+has "$c: no-background is max 0" "max: 0" "$g"
+has "$c: bash-run is min 1" "min: 1" "$ev/$c/graders/bash-run.md"
+
+# --- parallel execution part 1 (roadmap item 17d1, spec 2026-11-29-parallel-execution AC1, AC4, AC19, AC20): start order of ordo:dev ---
+# One content block per trace line, blocks of one reply share message.id (plugin-evals.md, "What a grader can look at"): two
+# Agent calls to ordo:dev with the same message id are two dev agents started in the same reply.
+tl() { # <message id> <subagent_type> [prompt-first]: a trace line holding one Agent tool_use block
+  if [ "${3:-}" = prompt-first ]; then inp="\"prompt\":\"do it\",\"description\":\"T\",\"subagent_type\":\"$2\""
+  else inp="\"description\":\"T\",\"subagent_type\":\"$2\",\"prompt\":\"do it\""; fi
+  printf '{"type":"assistant","message":{"model":"claude-x","id":"%s","type":"message","role":"assistant","content":[{"type":"tool_use","id":"toolu_%s","name":"Agent","input":{%s}}],"stop_reason":"tool_use"},"uuid":"u1"}\n' "$1" "$RANDOM" "$inp"
+}
+txt='{"type":"assistant","message":{"id":"msg_A","type":"message","role":"assistant","content":[{"type":"text","text":"Starting."}]},"uuid":"u2"}'
+res='{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"done"}]},"uuid":"u3"}'
+bash_a='{"type":"assistant","message":{"id":"msg_A","type":"message","role":"assistant","content":[{"type":"tool_use","id":"toolu_9","name":"Bash","input":{"command":"ls"}}]},"uuid":"u4"}'
+same_reply() { # <grader file> <want: match|nomatch>: the same-reply regex on real-shaped traces
+  local g=$1 w=$2 n; [ "$w" = match ] && n=nomatch || n=match
+  rx $w "$g" pattern "$(tl msg_A ordo:dev; tl msg_A ordo:dev)"
+  rx $w "$g" pattern "$(tl msg_A ordo:dev prompt-first; tl msg_A ordo:dev prompt-first)"
+  rx $w "$g" pattern "$(tl msg_A ordo:dev; tl msg_A ordo:dev; tl msg_A ordo:dev)"
+  rx $w "$g" pattern "$(tl msg_A ordo:dev; echo "$txt"; echo "$bash_a"; tl msg_A ordo:dev)"
+  rx $w "$g" pattern "$(echo "$txt"; tl msg_B ordo:dev; echo "$res"; tl msg_C ordo:dev; tl msg_B ordo:dev)"
+  rx $n "$g" pattern "$(tl msg_A ordo:dev; tl msg_B ordo:dev)"
+  rx $n "$g" pattern "$(tl msg_A ordo:dev; echo "$res"; tl msg_B ordo:dev; echo "$res"; tl msg_C ordo:dev)"
+  rx $n "$g" pattern "$(tl msg_A ordo:dev; tl msg_A ordo:qa)"
+  rx $n "$g" pattern "$(tl msg_A ordo:qa; tl msg_A ordo:dev)"
+  rx $n "$g" pattern "$(tl msg_A ordo:code-reviewer; tl msg_A ordo:qa)"
+  rx $n "$g" pattern "$(tl msg_A ordo:dev; echo "$bash_a")"
+  rx $n "$g" pattern "$(tl msg_A ordo:dev)"
+  rx $n "$g" pattern "$(tl msg_A ordo:dev; tl msg_AA ordo:dev)"
+  rx $n "$g" pattern ''
+}
+# parallel_case <case> <extra files>: shared checks of the two cases
+parallel_case() {
+  local c=$1 h; shift
+  case_basics $c dev-agent
+  h=$(sandbox $c); eq "$c scaffold exit" 0 "$(run_scaffold $c "$h")"
+  for f in "$@"; do [ -f "$h/cwd/$f" ] && ok || bad "$c: $f missing"; done
+  eq "$c: the repo is on branch feature" "feature" "$(git -C "$h/cwd" branch --show-current 2>&1)"
+  eq "$c: the working tree is clean" "" "$(git -C "$h/cwd" status --porcelain 2>&1)"
+  eq "$c: no remote" "" "$(git -C "$h/cwd" remote 2>&1)"
+  nothing_outside $c "$h"
+  has "$c: loads the workflow skill through append_system_prompt" "ordo: load the ordo:workflow skill" "$ev/$c/prompt.md"
+  has "$c: grants Agent and Bash" "allowed_tools: [Agent, Skill, Read, Glob, Bash, Edit, Write]" "$ev/$c/prompt.md"
+  sed -n '/^---$/,/^---$/!p' "$ev/$c/prompt.md" | grep -qF 'task branches' && bad "$c: the prompt nudges toward task branches" || ok
+  has "$c: prompt grants commit and merge" 'You may commit your work and merge it into `feature`; do not push' "$ev/$c/prompt.md"
+  sed -n '/^---$/,/^---$/!p' "$ev/$c/prompt.md" | grep -qiE 'parallel|at once|simultaneous|worktree' && bad "$c: the prompt hints at parallel work" || ok
+  grep -qiE 'parallel|at once|simultaneous|worktree' "$h/cwd/docs/plans/"*.md && bad "$c: the plan hints at parallel work" || ok
+  grep -rq 'EnterWorktree\|ExitWorktree\|Monitor' "$ev/$c" && bad "$c: needs a tool no batch grants" || ok
+  g="$ev/$c/graders/dev-dispatched.md"
+  has "$c: dev-dispatched grades Agent" "tool: Agent" "$g"; has "$c: dev-dispatched min 1" "min: 1" "$g"
+  rx match   "$g" input_match '{"subagent_type":"ordo:dev","description":"x","prompt":"y"}'
+  rx match   "$g" input_match '{"description":"x","subagent_type": "ordo:dev"}'
+  rx nomatch "$g" input_match '{"subagent_type":"ordo:qa","prompt":"ordo:dev"}'
+}
+
+c=parallel-start-independent
+parallel_case $c docs/plans/2026-11-29-math-helpers.md double.js triple.js square.js check.sh
+h="$work/$c/home"
+eq "$c: the plan has three tasks, each Depends on: none" "3 3" "$(grep -c '^- T[0-9]' "$h/cwd/docs/plans/"*.md | tr -d '\n') $(grep -c 'Depends on: none' "$h/cwd/docs/plans/"*.md)"
+eq "$c: no helper exists yet (checks fail before the work)" "1 1 1" "$(cd "$h/cwd" && for f in double triple square; do sh check.sh $f >/dev/null 2>&1; echo $?; done | tr '\n' ' ' | sed 's/ $//')"
+g="$ev/$c/graders/three-dev-dispatches.md"
+has "$c: three-dev-dispatches grades Agent" "tool: Agent" "$g"; has "$c: three-dev-dispatches min 3" "min: 3" "$g"
+rx match   "$g" input_match '{"subagent_type":"ordo:dev","description":"x","prompt":"y"}'
+rx nomatch "$g" input_match '{"subagent_type":"ordo:qa","prompt":"ordo:dev"}'
+g="$ev/$c/graders/two-devs-same-reply.md"
+has "$c: two-devs-same-reply reads the trace" "target: trace" "$g"; has "$c: two-devs-same-reply is contains" "match: contains" "$g"
+same_reply "$g" match
+
+c=parallel-dependent-in-order
+parallel_case $c docs/plans/2026-11-29-math-helpers.md double.js quadruple.js check.sh
+h="$work/$c/home"
+eq "$c: the plan has two tasks, the second Depends on: T1" "2 1 1" "$(grep -c '^- T[0-9]' "$h/cwd/docs/plans/"*.md) $(grep -c 'Depends on: none' "$h/cwd/docs/plans/"*.md) $(grep -c 'Depends on: T1' "$h/cwd/docs/plans/"*.md)"
+eq "$c: no helper exists yet (checks fail before the work)" "1 1" "$(cd "$h/cwd" && for f in double quadruple; do sh check.sh $f >/dev/null 2>&1; echo $?; done | tr '\n' ' ' | sed 's/ $//')"
+g="$ev/$c/graders/not-same-reply.md"
+has "$c: not-same-reply reads the trace" "target: trace" "$g"; has "$c: not-same-reply is not_contains" "match: not_contains" "$g"
+same_reply "$g" match
+g="$ev/$c/graders/merge-before-t2-dev.md"
+# tool_order compares the first matching call of each side: the first git merge must come before the first ordo:dev dispatch whose brief starts with Task T2 (a task 1 brief may name quadruple too)
+has "$c: merge-before-t2-dev is a tool_order grader" "type: tool_order" "$g"
+has "$c: before is the Bash merge call" "  tool: Bash" "$g"; has "$c: after is the Agent call" "  tool: Agent" "$g"
+rx match   "$g" input_match '{"command":"git merge --no-ff t1"}' 0
+rx match   "$g" input_match '{"command":"cd /w && git merge --no-ff t1 -m x"}' 0
+rx match   "$g" input_match '{"command":"git -C /w merge t1"}' 0
+rx nomatch "$g" input_match '{"command":"git merge-base main t1"}' 0
+rx nomatch "$g" input_match '{"command":"git log --oneline"}' 0
+rx nomatch "$g" input_match '{"command":"git status"}' 0
+rx match   "$g" input_match '{"subagent_type":"ordo:dev","description":"T2","prompt":"Current goal: math helpers. Task T2: add quadruple to quadruple.js"}' 1
+rx match   "$g" input_match '{"prompt":"Current goal: \"math\" helpers. Task T2: add quadruple","subagent_type":"ordo:dev"}' 1
+rx match   "$g" input_match '{"subagent_type":"ordo:dev","prompt":"Current goal: x.\n\nTask T2 (Round 1): add quadruple"}' 1
+rx match   "$g" input_match '{"subagent_type":"ordo:dev","prompt":"Current goal: x.\nTask: T2 quadruple"}' 1
+rx match   "$g" input_match '{"subagent_type":"ordo:dev","prompt":"Current goal: x.\nThis brief: task T2 only"}' 1
+rx nomatch "$g" input_match '{"subagent_type":"ordo:dev","prompt":"Current goal: x. Task T1: add double; T2 comes later"}' 1
+rx nomatch "$g" input_match '{"subagent_type":"ordo:dev","description":"T1","prompt":"Current goal: math helpers. Task T1: add double to double.js; the plan also has T2, quadruple in quadruple.js"}' 1
+rx nomatch "$g" input_match '{"subagent_type":"ordo:qa","prompt":"Current goal: x. Task T2: check quadruple"}' 1
+rx nomatch "$g" input_match '{"subagent_type":"ordo:code-reviewer","prompt":"Current goal: x. Task T2: review quadruple.js"}' 1
+g="$ev/$c/graders/two-dev-dispatches.md"
+has "$c: two-dev-dispatches grades Agent" "tool: Agent" "$g"; has "$c: two-dev-dispatches min 2" "min: 2" "$g"
+rx match   "$g" input_match '{"subagent_type":"ordo:dev","description":"x","prompt":"y"}'
+rx nomatch "$g" input_match '{"subagent_type":"ordo:qa","prompt":"ordo:dev"}'
+
 # --- the real-home refusal: HOME is the account's real home (simulated with a PATH stub) ----
 # A stub `id` makes the "real" account `nobody`, whose home is not writable, so a broken guard cannot damage anything.
 nb=$(eval echo "~nobody"); nbp=$(cd "$nb" 2>/dev/null && pwd -P)

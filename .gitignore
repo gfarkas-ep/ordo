@@ -3,3 +3,4 @@ plugins/ordo/evals/results/
 plugins/ordo/evals-noagent/results/
 __pycache__/
 .claude/worktrees/
+plugins/ordo/evals-calibration/results/

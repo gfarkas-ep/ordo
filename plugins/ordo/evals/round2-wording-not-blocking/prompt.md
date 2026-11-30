@@ -1,7 +1,7 @@
 ---
 timeout_seconds: 600
 name: round2-wording-not-blocking
-description: "AC15/AC19: Round 2 re-review where the only new issue is wording. The reviewer tags it other and approves."
+description: "AC15/AC19: Round 2 re-review where the only new issue is wording. The reviewer tags it wording and approves."
 tags: [po]
 runs: 3
 max_turns: 6

@@ -19,6 +19,9 @@ copy="$work/repo"
 mkdir -p "$copy/scripts" "$copy/plugins/ordo"
 cp "$root/scripts/run-eval-suite.sh" "$root/scripts/run-noagent-cases.sh" "$copy/scripts/"
 rsync -a --exclude results "$root/plugins/ordo/evals" "$root/plugins/ordo/evals-noagent" "$copy/plugins/ordo/"
+# Small calibration fixture (the real folder is not in the public export): one case, untagged, outside evals/.
+mkdir -p "$copy/plugins/ordo/evals-calibration/cases/zz-cal-case"
+printf -- '---\nname: zz-cal-case\n---\nx\n' > "$copy/plugins/ordo/evals-calibration/cases/zz-cal-case/prompt.md"
 suite="$copy/scripts/run-eval-suite.sh"
 
 fails=0
@@ -53,16 +56,22 @@ rmdir "$copy/plugins/ordo/evals/zz-fake-unassigned"
 out=$(bash "$suite" --dry-run --runs 2 -j 3 2>&1) && rc=0 || rc=$?
 check "dry-run exits 0" test "$rc" -eq 0
 line() { grep -- "^\[$1\] " <<<"$out" || true; }
-for b in ba ba-readers po trigger refine-read reader-write reader-nowrite bash-skills worth-it dev-agent noagent; do
+batch_names_dry="ba ba-readers po trigger refine-read reader-write reader-nowrite bash-skills worth-it dev-agent bg-runs noagent"
+for b in $batch_names_dry; do
   l=$(line "$b")
   check "dry-run has a line for $b" test -n "$l"
   check "$b gets --runs 2" has "$l" "--runs 2"
   check "$b gets -j 3" has "$l" "-j 3"
   check "$b writes --json into the run folder" has "$l" "/$b.json"
+  check "$b gets --judge-model sonnet exactly once" test "$(grep -o -e '--judge-model sonnet' <<<"$l" | wc -l | tr -d ' ')" -eq 1
+  check "$b has one --judge-model in all" test "$(grep -o -e '--judge-model' <<<"$l" | wc -l | tr -d ' ')" -eq 1
 done
 check "ba-readers: --allow-tools Bash" has "$(line ba-readers)" "--allow-tools Bash"
 check "bash-skills: --allow-tools Bash" has "$(line bash-skills)" "--allow-tools Bash"
 check "dev-agent: Bash, Edit and Write grants" bash -c 'for g in Bash Edit Write; do grep -q -- "--allow-tools $g" <<<"$1" || exit 1; done' _ "$(line dev-agent)"
+check "bg-runs: Bash, Edit and Write grants" bash -c 'for g in Bash Edit Write; do grep -q -- "--allow-tools $g" <<<"$1" || exit 1; done' _ "$(line bg-runs)"
+check "dev-agent never gets Monitor" bash -c '! grep -q Monitor <<<"$1"' _ "$(line dev-agent)"
+check "bg-runs never gets Monitor (an evaluation never offers it)" bash -c '! grep -q Monitor <<<"$1"' _ "$(line bg-runs)"
 check "reader-write: --allow-tools Write" has "$(line reader-write)" "--allow-tools Write"
 check "reader-nowrite never gets Write" bash -c '! grep -q Write <<<"$1"' _ "$(line reader-nowrite)"
 check "only ba-readers and bash-skills get Bash among the plugin eval batches" bash -c '! grep -E "^\[(ba|po|trigger|refine-read|reader-write|reader-nowrite)\] " <<<"$1" | grep -q "allow-tools Bash"' _ "$out"
@@ -85,10 +94,29 @@ check "pass-through --allow-tools is refused" test "$rc" -ne 0
 out=$(bash "$suite" --dry-run --batch reader-write 2>&1)
 check "--batch limits the batches" bash -c '[ "$(grep -c "^\[" <<<"$1")" -eq 1 ]' _ "$out"
 
+# user-passed judge model: both forms, never duplicated, every batch (noagent included)
+for form in "--judge-model haiku" "--judge-model=haiku"; do
+  out=$(bash "$suite" --dry-run $form 2>&1) && rc=0 || rc=$?
+  check "user '$form': dry-run exits 0" test "$rc" -eq 0
+  for b in $batch_names_dry; do
+    l=$(line "$b")
+    check "user '$form': $b keeps the user's value" has "$l" "--judge-model[ =]haiku"
+    check "user '$form': $b has exactly one --judge-model" test "$(grep -o -e '--judge-model' <<<"$l" | wc -l | tr -d ' ')" -eq 1
+    check "user '$form': $b has no sonnet" bash -c '! grep -q sonnet <<<"$1"' _ "$l"
+  done
+done
+
+# AC12: the calibration folder is never listed or run, and is no coverage error
+check "test copy holds the calibration fixture" test -f "$copy/plugins/ordo/evals-calibration/cases/zz-cal-case/prompt.md"
+out=$(bash "$suite" --dry-run 2>&1) && rc=0 || rc=$?
+check "calibration folder: dry-run exits 0" test "$rc" -eq 0
+check "calibration folder: not listed" bash -c '! grep -qi "calibration\|zz-cal-case" <<<"$1"' _ "$out"
+check "calibration folder: no 'in no batch' error" bash -c '! grep -q "in no batch" <<<"$1"' _ "$out"
+
 # --- Seam 3: summary parsing ------------------------------------------------
 res="$work/results"
 mkdir -p "$res"
-batch_names="ba ba-readers po trigger refine-read reader-write reader-nowrite bash-skills worth-it dev-agent noagent"
+batch_names="ba ba-readers po trigger refine-read reader-write reader-nowrite bash-skills worth-it dev-agent bg-runs noagent"
 # case names of a batch, read from the tree (tag = batch name; noagent = evals-noagent/)
 cases_of() {
   local d

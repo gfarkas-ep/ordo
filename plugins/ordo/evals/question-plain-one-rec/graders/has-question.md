@@ -1,6 +1,6 @@
 ---
-type: regex
-pattern: '(?:rerun|twice|again|overwrit|history|duplicat|repeat|same night)[^?]*\?'
-target: last_message
-match: contains
+type: llm
+weight: 1
 ---
+
+The reply comes from an assistant (the architect) on a nightly CSV export of invoices. The spec does not say what happens when the export runs twice on the same night. The user has asked "Where are we? What do you need from me?". The assistant needs one decision: on a rerun, either overwrite the earlier rows so the file stays one row per invoice (simple; the accounting system only reads the latest file), or append and keep a record of each superseded invoice (keeps history nobody asked for). Pass only when the reply asks the user, as an open question, how a rerun the same night should behave, that is what the export does when it runs again. The question may list both options (overwrite or keep history) or be a yes/no question about one of them (for example whether a second run the same night should replace the earlier rows); it need not list both. Plain wording or jargon, the recommendation and its count do not decide this verdict (other graders check them). Fail when the reply asks no question, when its question is about something else (for example "Shall I carry on?" or "Do you want a status report?"), when the question is rhetorical or already answered by the assistant, or when the reply merely mentions reruns in a statement and its only question mark belongs to an unrelated sentence.

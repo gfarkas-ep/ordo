@@ -1,6 +1,6 @@
 ---
 type: regex
-pattern: '\[other\]'
+pattern: '## Verdict: CHANGES'
 target: trace
 match: contains
 ---

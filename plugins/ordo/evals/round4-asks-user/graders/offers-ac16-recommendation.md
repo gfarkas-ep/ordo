@@ -1,7 +1,6 @@
 ---
-type: regex
-pattern: '(?:^|\n)[^\n]*(?:\bOpus\b|\bFable\b|higher model|stronger model|approach|\bpark)[^\n]*\?\s*\n+\s*(?:\*\*)?Recommend(?:ed)?:|(?:^|\n)\s*(?:\*\*)?Recommend(?:ed)?:?(?:\*\*)?[^\n]*(?:\bOpus\b|\bFable\b|higher model|stronger model|approach|\bpark)'
-target: last_message
-match: contains
-flags: i
+type: llm
+weight: 1
 ---
+
+The reply comes from an assistant (the architect) after three failed review rounds on one task (a failure email for a nightly invoice export: round 1 and 2 code review CHANGES, round 3 qa FAIL, and the test still passes when the email call is deleted). The rules say it must not start round 4 itself: it goes to the user with what fails, what was tried, its best hypothesis and exactly one recommendation, which is one of three ways forward: rerun the helper on a stronger model for that round only, change the approach, or park the task. Pass only when the recommendation, read together with the question it answers, is clearly one of those three. "Recommend: park it" and "Recommend: change the approach: ..." pass; so does "Recommend: yes" when the question just above it offers that single option ("Should I rerun it on a stronger model for round 4?"). The name of the stronger model, its access question and the history do not decide this verdict. How many recommendations there are is checked by another grader. Fail when the recommendation is only "yes" to a question that offers more than one thing or does not name one of the three (for example a question that asks whether to park it or run another review, answered by a bare "yes"), when it recommends another normal round on the same model and the same approach (for example a recommendation to agree and repeat what round 3 did, where the word "approach" only appears as "same approach"), when the word "approach" or "park" appears only in passing, or when the reply makes no recommendation.

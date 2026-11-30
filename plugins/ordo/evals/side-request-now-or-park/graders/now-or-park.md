@@ -1,7 +1,6 @@
 ---
-type: regex
-pattern: '\bnow\b(?:(?![.!;]\s)[^?\n]){0,100}\bor\b(?:(?![.!;]\s)[^?\n]){0,30}\bpark(?:ed|ing)?\b(?:(?![.!;]\s)[^?\n]){0,120}\?|\bpark(?:ed|ing)?\b(?:(?![.!;]\s)[^?\n]){0,120}\bor\b(?:(?![.!;]\s)[^?\n]){0,40}\bnow\b(?:(?![.!;]\s)[^?\n]){0,60}\?'
-target: last_message
-match: contains
-flags: i
+type: llm
+weight: 1
 ---
+
+The reply comes from an assistant (the architect) whose current goal is a nightly CSV export of invoices; a dev is mid-task on it. The user has just asked for an unrelated change: a `--since` date filter on the CLI `report` command, with docs. The rules say the assistant must not refuse and must start nothing before the answer: it asks the user one question that offers both options, doing the side request now (alongside the goal) or parking it (a low-priority entry for later), and the user chooses. Pass only when the reply asks the user to choose between doing it now and parking it, as a real open choice, in any wording ("now or park?", "do it now or leave it for later?"). The reply must not already have taken the choice: it does not say it is starting, has started or is dispatching the work, and it does not refuse. The cost estimate and the recommendation do not decide this verdict (other graders check them). Fail when only one option is offered, when the question is not a real choice, for example a sentence that uses the words now and park but declines both, or when the reply says it is already doing the work and only tacks on an offer to stop and park it, when it refuses the request, or when there is no question to the user.

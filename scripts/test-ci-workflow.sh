@@ -27,12 +27,12 @@ has "triggers: push" '  push:' "$wf"
 has "triggers: pull_request" '  pull_request:' "$wf"
 eq "linux job runs on ubuntu-latest" 1 "$(job_block linux | grep -cE '^    runs-on: ubuntu-latest$')"
 eq "workflow has no continue-on-error" 0 "$(grep -c 'continue-on-error' "$wf")"
-has "install step installs zsh on ubuntu (test-feedback F1 runs under zsh)" 'apt-get install -y jq rsync zsh' "$wf"
+has "install step installs zsh and PyYAML on ubuntu (test-feedback F1 runs under zsh; test-base-evals parses YAML with PyYAML)" 'apt-get install -y jq rsync zsh python3-yaml' "$wf"
 eq "permissions: contents: read, nothing else" "permissions:|  contents: read" "$(awk '/^permissions:/{p=1} p&&/^[^ ]/&&!/^permissions:/{p=0} p&&NF' "$wf" | paste -sd'|' -)"
 for j in linux; do
   eq "$j: checkout by version tag" 1 "$(job_block $j | grep -cE 'uses: actions/checkout@v[0-9]+$')"
   eq "$j: installs jq and rsync when missing" 1 "$(job_block $j | grep -cF 'command -v jq')"
-  eq "$j: exactly these steps, in this order: checkout, install, test (any extra step fails; publish AC12)" "      - uses: actions/checkout@v4|      - name: Install jq and rsync when missing|      - name: Run every test script" "$(job_block $j | grep -E '^      - ' | paste -sd'|' -)"
+  eq "$j: exactly these steps, in this order: checkout, install, test (any extra step fails; publish AC12)" "      - uses: actions/checkout@v4|      - name: Install jq, rsync, zsh and PyYAML when missing|      - name: Run every test script" "$(job_block $j | grep -E '^      - ' | paste -sd'|' -)"
   eq "$j: exactly two run steps (install, test)" 2 "$(job_block $j | grep -cE '^        run:')"
   eq "$j: has the test-running step markers once" "1 1" "$(job_block $j | grep -c '# BEGIN ci-test-step') $(job_block $j | grep -c '# END ci-test-step')"
 done
@@ -46,10 +46,10 @@ for j in linux; do
   eq "$j: the test step is name, shell: bash, run: | and the marked body" "      - name: Run every test script|        shell: bash|        run: |" "$(test_step $j | awk '/^        run: \|$/{print;exit} {print}' | paste -sd'|' -)"
   eq "$j: nothing in the test step's body outside the markers" "" "$(test_step $j | awk '/^        run: \|$/{b=1;next} b' | awk '/# END ci-test-step/{p=0;next} /# BEGIN ci-test-step/{p=1;next} !p&&NF' | paste -sd'|' -)"
 done
-if command -v ruby >/dev/null 2>&1; then
-  ruby -ryaml -e 'YAML.load_file(ARGV[0])' "$wf" >/dev/null 2>&1 && ok || bad "$wf is not valid YAML"
+if python3 -c 'import yaml' >/dev/null 2>&1; then
+  python3 -c 'import sys, yaml; yaml.safe_load(open(sys.argv[1]))' "$wf" >/dev/null 2>&1 && ok || bad "$wf is not valid YAML"
 else
-  echo "note: ruby missing, YAML parse of the workflow skipped"
+  echo "note: python3 with PyYAML missing, YAML parse of the workflow skipped"
 fi
 
 # --- the test-running step: any failing script fails it, not only the last (AC11) ---

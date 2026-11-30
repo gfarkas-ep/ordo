@@ -22,13 +22,13 @@ The plan holds:
 - **Cheapest real test**: the cheapest test that could prove the idea wrong. A plan that builds a safeguard, check, rule or workflow runs it before any build task; without it the plan is incomplete.
 - **Requirements**: point to the spec from the `ordo:refine` skill (Tier 2: `docs/specs/<date>-<slug>.md`); do not restate them. Add the non-functional requirements (scale, latency, cost, data safety) the spec does not cover, where they matter.
 - **Approach** and the alternatives you rejected, with why.
-- **Tasks**: each with what, where (files) and verify (test or command).
+- **Tasks**: each with what, where (files), verify (test or command) and "Depends on: <tasks> or none".
 - **Test seams**: each with what it catches and what it misses.
 - **Risks** and what to revisit as the system grows.
 - **Assumptions** you are making.
-- **Progress**: an empty section when the file is first written. After each task (dev done, review verdict in) add one line with exactly four items: task, branch, review verdict, commit; the verdict reads "review off" when that tier's code review switch is off (`ordo code_review_tier1` or `ordo code_review_tier2`).
+- **Progress**: an empty section when the file is first written. After each task (dev done, review verdict in; as each finishes when tasks run in parallel) add one line with exactly four items: task, branch, review verdict, commit; the verdict reads "review off" when that tier's code review switch is off (`ordo code_review_tier1` or `ordo code_review_tier2`).
 
-**Done when** every task has all three of what/where/verify.
+**Done when** every task has all four of what/where/verify/depends on.
 
 Then set the `Plan: docs/plans/<file>` line in the `## Current goal` section of `ROADMAP.md`, right after the goal sentence (the `ordo:goal` skill holds the rule). Commit these files only under the project's git rules (`ordo git_rules`: the user's permission unless that switch is off), same rule as `docs/specs/`: list the plan file and the `ROADMAP.md` change as ready to commit.
 
@@ -42,9 +42,9 @@ Dispatch all three in parallel, in the foreground. Point them at the plan file p
 
 Every seat prompt also carries the question rule: a question for the user is plain language, one sentence ending in "?", then one `Recommend:` line the user can accept with "yes"; check the design document, ADRs and memory first; implementation detail is not a question.
 
-- `ordo:dev`: "Review this plan as the implementer. Edit nothing. Report: tasks that are unclear or mis-sized, files or callers the plan missed, a simpler approach if one exists, and your estimate of the riskiest task. Under 400 words."
-- `ordo:qa`: "Review this plan as QA. Edit nothing. Report: whether the seams can catch the risks listed, missing failure cases, behaviours with no planned test, and how each task's verify step could pass while the behaviour is wrong. Under 400 words."
-- `ordo:po` (Mode A): "Review this plan against the spec. Edit nothing. Report: value and scope, proposed cuts, spec gaps, and escalations. Under 400 words."
+- `ordo:dev`: "Review this plan as the implementer. Edit nothing. Report: tasks that are unclear or mis-sized, files or callers the plan missed, a simpler approach if one exists, and your estimate of the riskiest task. Tag a point `[wording]` only when it is just the phrasing of a doc, comment, message or name that no caller or user relies on (text the model acts on counts only when the point names a concrete wrong action); a keep-category, spec-gap or unsure point is not tagged `[wording]`. Under 400 words."
+- `ordo:qa`: "Review this plan as QA. Edit nothing. Report: whether the seams can catch the risks listed, missing failure cases, behaviours with no planned test, and how each task's verify step could pass while the behaviour is wrong. Tag a point `[wording]` only when it is just the phrasing of a doc, comment, message or name that no caller or user relies on (text the model acts on counts only when the point names a concrete wrong action); a keep-category, spec-gap or unsure point is not tagged `[wording]`. Under 400 words."
+- `ordo:po` (Mode A): "Review this plan against the spec. Edit nothing. Report: value and scope, proposed cuts, spec gaps, and escalations. Tag a point `[wording]` only when it is just the phrasing of a doc, comment, message or name that no caller or user relies on (text the model acts on counts only when the point names a concrete wrong action); a keep-category, spec-gap or unsure point is not tagged `[wording]`. Under 400 words."
 
 ## 3. Synthesise
 
@@ -57,14 +57,17 @@ Present to the user:
 ## Panel agrees on        — ...
 ## Panel disagrees on     — point — dev says — qa says — po says — my recommendation
 ## Changes I made to the plan — ...
+Wording points: <n>
 ## Open decisions for you — numbered, each with my recommendation; po escalations go here
 ```
+
+Wording points: count the `[wording]` points the seats raised (the same point from several seats counts once; with no spec, only the dev and qa tags count). Never list one under "Open decisions for you"; fix the plan text for it and name the fix under "Changes I made to the plan". A `[wording]` point you cannot fix in the plan text (it needs the user to choose between phrasings that change meaning) is not wording-only: it goes to Open decisions and is not counted. Always show the line, `Wording points: 0` when there are none, so a missing line is never mistaken for zero.
 
 Keep each panelist's points attributed; resolve disagreements with a recommendation rather than averaging them.
 
 ## 4. Wait and record
 
-Wait for the user's explicit approval. Then write every decision the user made into the same plan file, under a section titled "Changes after the panel". For each hard-to-reverse decision among them, also load the `ordo:decision` skill and record it as an ADR: both, not either. Only then start the first task.
+Wait for the user's explicit approval. Then write every decision the user made into the same plan file, under a section titled "Changes after the panel". For each hard-to-reverse decision among them, also load the `ordo:decision` skill and record it as an ADR: both, not either. Only then start the tasks, by the parallel rule in `ordo:workflow` ("Parallel work").
 
 The user rejects or parks the plan: remove the `Plan:` line from `ROADMAP.md` and mark the plan file "not approved" at its top; keep the file.
 

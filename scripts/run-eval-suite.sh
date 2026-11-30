@@ -29,10 +29,13 @@ batches=(
   "bash-skills|bash-skills|--scaffold --allow-tools Bash"
   "worth-it|worth-it|--scaffold --allow-tools Edit"
   "dev-agent|dev-agent|--scaffold --allow-tools Bash --allow-tools Edit --allow-tools Write"
+  "bg-runs|bg-runs|--scaffold --allow-tools Bash --allow-tools Edit --allow-tools Write"
 )
+# The judge model for every batch (noagent included); the user's --judge-model X or --judge-model=X replaces it.
+judge=sonnet
 # evals-noagent/ is its own batch ("noagent"), run only through scripts/run-noagent-cases.sh.
 
-dry=0; out=""; only=(); summarize=""; extra=()
+dry=0; out=""; only=(); summarize=""; extra=(); user_judge=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) dry=1 ;;
@@ -42,6 +45,7 @@ while [ $# -gt 0 ]; do
       shift ;;
     --allow-tools|--tag|--case|--json|--output-dir|--eval-dir|--disallow-tools|--allow-tools=*|--tag=*|--case=*|--json=*|--output-dir=*)
       echo "run-eval-suite: $1 is set per batch, not passed through" >&2; exit 2 ;;
+    --judge-model|--judge-model=*) user_judge=1; extra+=("$1") ;;
     *) extra+=("$1") ;;
   esac
   shift
@@ -147,6 +151,7 @@ summary() {
 command -v jq >/dev/null || { echo "run-eval-suite: jq is required" >&2; exit 2; }
 if [ -n "$summarize" ]; then summary "$summarize"; exit $?; fi
 
+if [ "$user_judge" -eq 0 ]; then extra+=(--judge-model "$judge"); fi
 [ -n "$out" ] || out="$plugin/evals/results/suite-$(date +%Y%m%d-%H%M%S)"
 
 # --- run ---------------------------------------------------------------------------

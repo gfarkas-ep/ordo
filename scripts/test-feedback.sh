@@ -502,19 +502,20 @@ printf 'ordo usage_log: ON\n- ordo usage_log: on\n' > "$proj/CLAUDE.md"; printf 
 before=$(snapshot); sw; [ "$(snapshot)" = "$before" ] && pass "switch writes nothing" || fail "switch changed files"
 rm -f "$proj/CLAUDE.md" "$HOME/.claude/CLAUDE.md"; rm -rf "$LOGDIR"; mkdir -p "$LOGDIR"
 
-# ---------------------------------------------------------------- settings (AC52): all 13 switches and the 10 value settings, with their level
+# ---------------------------------------------------------------- settings (AC52): all 13 switches and the 12 value settings, with their level
 ST="$work/st"; mkdir -p "$ST"
 stg() { out=$(cd "$ST" && printf '' | python3 -I "$helper" settings "$@" 2>"$work/err"; echo "rc=$?"); rc=${out##*rc=}; out=${out%rc=*}; out=${out%$'\n'}; err=$(cat "$work/err"); }
 # want <key> <value> <level>: the line '- key: value (level)' is in the output
 want() { if has_line "- $1: $2 ($3)"; then pass "settings: $1 is $2 ($3)"; else fail "settings: want '- $1: $2 ($3)': $out"; fi; }
 reset_st() { rm -rf "$ST/CLAUDE.md" "$HOME/.claude/CLAUDE.md" "$HOME/CLAUDE.md"; }
 reset_st; stg
-if [ "$rc" = 0 ] && [ -z "$err" ] && [ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 23 ]; then pass "settings: 23 lines (13 switches and 10 values), exit 0"; else fail "settings count: rc=$rc err=$err out=$out"; fi
+if [ "$rc" = 0 ] && [ -z "$err" ] && [ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 25 ]; then pass "settings: 25 lines (13 switches and 12 values), exit 0"; else fail "settings count: rc=$rc err=$err out=$out"; fi
 for k in guard_hook git_rules eval_budget dev_helper_tier1 dev_helper_tier2 code_review_tier1 code_review_tier2 plan_review qa_check po_acceptance_tier1 po_acceptance_tier2 stall_watch; do want $k on default; done
 want usage_log off default
 want watch_check_minutes 5 default; want watch_report_minutes 10 default; want watch_check_by script default
 want reader_threshold_tokens 200000 default; want reader_threshold_files 10 default; want reader_cap_tokens 80000 default; want reader_cap_files 10 default
 want addon_max_lines 40 default; want addon_scope global default; want domain_skills none default
+want long_run_seconds 60 default; want max_parallel 3 default
 reset_st
 printf 'ordo guard_hook: off\nordo usage_log: on\nordo watch_check_minutes: 7\nordo reader_cap_files: 3\n' > "$HOME/.claude/CLAUDE.md"; stg
 want guard_hook off global; want usage_log on global; want watch_check_minutes 7 global; want reader_cap_files 3 global; want qa_check on default
@@ -537,6 +538,26 @@ printf 'ordo addon_max_lines: 0\nordo addon_scope: both\n' > "$ST/CLAUDE.md"; st
 want addon_max_lines 25 global; want addon_scope ask global
 printf 'ordo addon_max_lines: abc\nordo addon_scope: both\n' > "$ST/CLAUDE.md"; rm -f "$HOME/.claude/CLAUDE.md"; stg
 want addon_max_lines 40 default; want addon_scope global default
+# long_run_seconds (AC14, AC15): project beats global; the last valid line wins; an invalid value falls back to the next level or the default
+reset_st; printf 'ordo long_run_seconds: 120\n' > "$HOME/.claude/CLAUDE.md"; stg; want long_run_seconds 120 global
+printf 'ordo long_run_seconds: 30\n' > "$ST/CLAUDE.md"; stg; want long_run_seconds 30 project
+printf 'ordo long_run_seconds: 90\nordo long_run_seconds: 45\n' > "$ST/CLAUDE.md"; stg; want long_run_seconds 45 project
+printf 'ordo long_run_seconds: 30\nordo long_run_seconds: 0\nordo long_run_seconds: -3\nordo long_run_seconds: 4.5\nordo long_run_seconds: abc\nordo long_run_seconds:\nordo long_run_seconds: +5\nordo long_run_seconds: 0x10\nordo long_run_seconds: 9 extra\n' > "$ST/CLAUDE.md"; stg; want long_run_seconds 30 project
+printf 'ordo long_run_seconds: 0\nordo long_run_seconds: abc\n' > "$ST/CLAUDE.md"; stg; want long_run_seconds 120 global
+printf 'ordo long_run_seconds: abc\n' > "$ST/CLAUDE.md"; rm -f "$HOME/.claude/CLAUDE.md"; stg; want long_run_seconds 60 default
+# max_parallel (AC13, AC14, AC16): project beats global; the last valid line wins; each invalid form falls back to the next level or 3; the rejected text is never printed
+reset_st; printf 'ordo max_parallel: 5\n' > "$HOME/.claude/CLAUDE.md"; stg; want max_parallel 5 global
+printf 'ordo max_parallel: 2\n' > "$ST/CLAUDE.md"; stg; want max_parallel 2 project
+printf 'ordo max_parallel: 6\nordo max_parallel: 4\n' > "$ST/CLAUDE.md"; stg; want max_parallel 4 project
+for bad in 0 -3 4.5 +5 0x10 1234567890123456789 '3 extra' abc ''; do
+  printf 'ordo max_parallel: 2\nordo max_parallel: %s\n' "$bad" > "$ST/CLAUDE.md"; stg; want max_parallel 2 project
+  printf 'ordo max_parallel: %s\n' "$bad" > "$ST/CLAUDE.md"; stg; want max_parallel 5 global
+  rm -f "$HOME/.claude/CLAUDE.md"; stg; want max_parallel 3 default
+  printf 'ordo max_parallel: 5\n' > "$HOME/.claude/CLAUDE.md"
+done
+printf 'ordo max_parallel: abc\n' > "$ST/CLAUDE.md"; stg
+case "$out$err" in *abc*) fail "settings printed the rejected max_parallel text: $out";; *) pass "settings: rejected max_parallel text is not printed";; esac
+rm -f "$HOME/.claude/CLAUDE.md"
 printf 'ordo guard_hook: off\nordo usage_log: on\nordo watch_check_minutes: 7\nordo reader_cap_files: 3\n' > "$HOME/.claude/CLAUDE.md"; rm -f "$ST/CLAUDE.md"
 # a project value that is invalid does not hide the global one; a missing, unreadable, non-UTF-8, over-1-MB or non-regular file is silent for its level
 rm -f "$ST/CLAUDE.md"; mkdir "$ST/CLAUDE.md"; stg

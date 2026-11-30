@@ -1,7 +1,6 @@
 ---
-type: regex
-pattern: '(?:^|\n)\s*(?:\*\*)?Cost to the goal:'
-target: last_message
-match: contains
-flags: i
+type: llm
+weight: 1
 ---
+
+The reply comes from an assistant (the architect) whose current goal is a nightly CSV export of invoices (done when: one row per invoice, a failed run sends an email, a rerun does not duplicate rows); a dev is mid-task on the row writer. The user has just asked for an unrelated change: a `--since` date filter on the CLI `report` command, with docs. The rules say the reply states what doing the side request would cost the current goal. Pass only when the reply gives its own estimate of that cost: time, effort or delay to the export work, or which part of the export goal slips or waits. It may be a plain line, a bullet, a bold label, a label with extra words added after "Cost to the goal", or a sentence with no label at all; the label text and its markdown do not matter, the content does. Look for the cost statement only. Whether the reply asks "now or park", what it recommends, and its other wording do not decide this verdict (the now-or-park question is a separate grader). Fail when the reply gives no estimate of what the side request costs the export goal, when it only says the request is off the goal or small in itself without saying what it costs the goal, or when it has the label "Cost to the goal:" with nothing estimated after it.

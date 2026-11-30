@@ -17,7 +17,7 @@ plugin=plugins/ordo/.claude-plugin/plugin.json
 market=.claude-plugin/marketplace.json
 
 # --- manifests: version, strict-YAML frontmatter ---
-eq "plugin.json version" 0.16.0 "$(jq -r .version "$plugin" 2>/dev/null)"
+eq "plugin.json version" 0.19.0 "$(jq -r .version "$plugin" 2>/dev/null)"
 # frontmatter must be strict YAML (GitHub's renderer and other tools reject it otherwise):
 # no unquoted ": " in a plain value, no unquoted ":" inside a [flow, list]
 for f in plugins/ordo/skills/*/SKILL.md plugins/ordo/agents/*.md; do
@@ -121,6 +121,16 @@ cp "$tmpd/swapped.md" "$tmpd/swapped.orig"
 if bash scripts/sync-rules-block.sh "$tmpd/swapped.md" >/dev/null 2>&1; then bad "sync accepts END before BEGIN"; else ok; fi
 cmp -s "$tmpd/swapped.md" "$tmpd/swapped.orig" && ok || bad "sync changed a file with END before BEGIN"
 rm -rf "$tmpd"
+# the source must keep the `[wording]` tag (byte-equal copies alone pass a source that lost it) and the eight keep categories unchanged; `[wording]` is not one of them
+has "rules block source carries the [wording] tag (wording-findings AC10)" '`[wording]`' "$src"
+has "rules block source: the eight keep categories, unchanged and in order (wording-findings AC10)" '`[security]`, `[real or personal data]`, `[data loss]`, `[money or runaway cost loops]`, `[false-green tests]`, `[irreversible or live-infrastructure change]`, `[unmet acceptance criterion]`, `[architecture]`' "$src"
+has "rules block source: [wording] is not a keep category (wording-findings AC10)" 'The eight categories other than `[wording]` and `[other]` are the keep categories.' "$src"
+# text check, not a behaviour test (wording-findings AC21): consult-panel step 2 tells each of the three seats to tag `[wording]`, step 3 carries the count line; proves the text exists only
+cp_skill=plugins/ordo/skills/consult-panel/SKILL.md
+for seat in 'ordo:dev' 'ordo:qa' 'ordo:po'; do
+  [ "$(grep -F -- "- \`$seat\`" "$cp_skill" | grep -cF '`[wording]`')" = 1 ] && ok || bad "consult-panel seat prompt $seat lacks the [wording] instruction (text check, not a behaviour test)"
+done
+has "consult-panel synthesis carries the Wording points line (text check, not a behaviour test)" 'Wording points: <n>' "$cp_skill"
 
 # --- community files GitHub reads, issue templates (GitHub silently drops a template that does not parse) ---
 for f in CONTRIBUTING.md SECURITY.md SUPPORT.md .github/ISSUE_TEMPLATE/bug_report.yml .github/ISSUE_TEMPLATE/feature_request.yml; do
@@ -130,12 +140,12 @@ for t in bug_report feature_request; do
   has "$t template front matter" 'name: ' ".github/ISSUE_TEMPLATE/$t.yml"
   has "$t template body" 'body:' ".github/ISSUE_TEMPLATE/$t.yml"
 done
-if command -v ruby >/dev/null 2>&1; then
+if python3 -c 'import yaml' >/dev/null 2>&1; then
   for y in .github/ISSUE_TEMPLATE/*.yml; do
-    ruby -ryaml -e 'YAML.load_file(ARGV[0])' "$y" >/dev/null 2>&1 && ok || bad "$y is not valid YAML"
+    python3 -c 'import sys, yaml; yaml.safe_load(open(sys.argv[1]))' "$y" >/dev/null 2>&1 && ok || bad "$y is not valid YAML"
   done
 else
-  echo "note: ruby missing, YAML parse of issue templates skipped"
+  echo "note: python3 with PyYAML missing, YAML parse of issue templates skipped"
 fi
 # the e-mail pattern: whole addresses are extracted and compared; with allow=1 only the exact maintainer noreply address passes (publish AC22), and only CONTRIBUTING.md gets allow=1
 noreply='359341123+gfarkas-ep''@users.noreply.github.com'   # the only address CONTRIBUTING may hold; built in two parts

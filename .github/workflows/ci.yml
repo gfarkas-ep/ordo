@@ -13,13 +13,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install jq and rsync when missing
+      - name: Install jq, rsync, zsh and PyYAML when missing
         run: |
-          if ! command -v jq >/dev/null || ! command -v rsync >/dev/null || ! command -v zsh >/dev/null; then
+          if ! command -v jq >/dev/null || ! command -v rsync >/dev/null || ! command -v zsh >/dev/null || ! python3 -c 'import yaml' 2>/dev/null; then
             if command -v apt-get >/dev/null; then
-              sudo apt-get update && sudo apt-get install -y jq rsync zsh
+              sudo apt-get update && sudo apt-get install -y jq rsync zsh python3-yaml
             else
               brew install jq rsync zsh
+              python3 -m pip install --user --break-system-packages pyyaml
             fi
           fi
       - name: Run every test script

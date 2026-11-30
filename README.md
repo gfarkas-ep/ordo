@@ -1,3 +1,5 @@
+<p align="center"><img src="plugins/ordo/.claude-plugin/icon.png" width="120" alt="ordo logo"></p>
+
 # ordo
 
 ordo makes Claude Code work to a discipline: process sized by tier (a typo fix gets none, a risky change gets a spec, a reviewed plan and a review), review rounds that are capped and then go to you, one goal at a time, and rules that are backed by evals. Seven agents and twelve skills carry it out: the main session acts as the architect, who plans, sets test seams and delegates, and the role agents are the means.
@@ -98,7 +100,7 @@ Each switch turns off one rule or review step. All are on by default except `usa
 | `qa_check` | on | The `ordo:qa` end check of a Tier 2 task |
 | `po_acceptance_tier1` | on | The `ordo:po` acceptance of Tier 1 work that went through refine; the goal then closes when you confirm its acceptance criteria |
 | `po_acceptance_tier2` | on | The `ordo:po` acceptance of Tier 2 work; the goal then closes when you confirm its acceptance criteria |
-| `stall_watch` | on | The watch and the progress reports for background helpers; the four brief rules stay |
+| `stall_watch` | on | The watch and the progress reports for background helpers and the main session's own background commands; the four brief rules stay |
 | `usage_log` | off | The opt-in local usage log; `on` turns it on (see Usage log and feedback). It is never named in the `ordo: switched off:` line |
 
 A step that is off is not required for "done", for the merge to the main branch or for closing a goal. The tier switches are independent: one tier off changes nothing at the other tier. `git_rules` and `guard_hook` are independent too: with only `git_rules` off, the Bash guard still denies `git rebase` and force push. Refine, diagnose, goal discipline and the session-start line itself have no switch. The whole plugin is turned off with `claude plugin disable`.
@@ -159,7 +161,7 @@ The plan of the current goal lives in the project at `docs/plans/<date>-<slug>.m
 
 Rules, in the `ordo:goal` skill and the reviewer agents (code-reviewer, qa, po):
 
-- Round rule, counted per item: round 1, any finding may send the item back to dev; rounds 2 and 3, only the eight keep categories block (security; real or personal data; data loss; money or runaway cost loops; false-green tests; irreversible or live-infrastructure change; unmet acceptance criterion; architecture), every `other` finding goes to the low-priority list once; rounds 4 and 5 are not run automatically but go to you with what fails, what was tried, a best hypothesis and one recommendation (rerun dev or qa on a stronger model your environment names, for that round only, after your yes and only if you have access to it; change approach; or park); stop after round 5. Reviewers tag each finding with one category and the architect never re-tags. `architecture` counts only with a quoted principle and its source (file and section), otherwise the tag is `other`.
+- Round rule, counted per item: round 1, any finding except a `wording` one may send the item back to dev; rounds 2 and 3, only the eight keep categories block (security; real or personal data; data loss; money or runaway cost loops; false-green tests; irreversible or live-infrastructure change; unmet acceptance criterion; architecture), every `other` finding goes to the low-priority list once; rounds 4 and 5 are not run automatically but go to you with what fails, what was tried, a best hypothesis and one recommendation (rerun dev or qa on a stronger model your environment names, for that round only, after your yes and only if you have access to it; change approach; or park); stop after round 5. A finding that is only about phrasing nothing relies on is tagged `wording` and never blocks in any round: the architect fixes a one-line one in a file the task already changed in the same round, otherwise it goes to the low-priority list once; a consult panel lists such points as a `Wording points: <n>` line (0 when none), never under the decisions for you. Reviewers tag each finding with one category and the architect never re-tags. `architecture` counts only with a quoted principle and its source (file and section), otherwise the tag is `other`.
 - Side-request rule: when you ask for something off the current goal, the architect states the cost to the goal in one line and asks "now or park?"; park adds a low-priority entry.
 - Principle check: before briefing a fix for a finding, and before any question reaches you, the architect names the design principle it touches (cited) or states that no stated principle is touched. A fix that would break one is redesigned at the boundary; a question that touches one is put to you as the design question first.
 - Judging requirements: drop what you add that the goal does not need (the user's requests and reviewers' findings follow their own rules), raise a genuine issue first, even if nobody asked.
@@ -182,20 +184,39 @@ Set a value with one line per key, in the form `ordo <key>: <positive integer>`,
 
 ## Watching helpers
 
-Every helper agent or job the main session starts in the background is watched from launch, with no guess about how long it takes: a progress report every 10 minutes by default, and a stall at once as `stalled: <cause>, <action>`. The session may unblock a helper on its own (message it, stop a stuck child process it can name); stopping the helper itself needs your yes. With `watch_check_by` `script` (default), the script `plugins/ordo/skills/workflow/stall-check.sh` does the cheap checks without the model and wakes the session only on a suspect line or a report line; with `model`, the session runs each check itself. The rule lives in `ordo:workflow`. `ordo stall_watch: off` (see Switches) starts no watch and no reports; the four brief rules for helpers (no `nohup ... &`, wait loops with a failure exit, no self-matching `pgrep -f`, no command waiting on input that never comes) stay on.
+Every helper agent or job the main session starts in the background is watched from launch, with no guess about how long it takes: a progress report every 10 minutes by default, and a stall at once as `stalled: <cause>, <action>`. The session may unblock a helper on its own (message it, stop a stuck child process it can name); stopping the helper itself needs your yes. With `watch_check_by` `script` (default), the script `plugins/ordo/skills/workflow/stall-check.sh` does the cheap checks without the model and wakes the session only on a suspect line or a report line; with `model`, the session runs each check itself. The main session's own long commands are watched the same way: it starts in the background any command it expects to take more than `long_run_seconds` (default 60 seconds), and any usually-slow kind whatever it expects (a full test suite, a build, an eval, or several test scripts or suites run in one command, even when each looks quick); a single quick command stays in the foreground. While one runs, the session works on other tasks of the goal that do not depend on its result, and answers you when you write; it changes nothing in the checkout the command reads, and with nothing else to do it waits for the completion notice without polling. The rule lives in `ordo:workflow`. `ordo stall_watch: off` (see Switches) starts no watch and no reports (long commands still start in the background); the four brief rules for helpers (no `nohup ... &`, wait loops with a failure exit, no self-matching `pgrep -f`, no command waiting on input that never comes) stay on.
 
 | Key | Default | Covers |
 |---|---|---|
 | `watch_check_minutes` | 5 | Minutes between two checks |
 | `watch_report_minutes` | 10 | Minutes between two progress reports |
 | `watch_check_by` | script | `script` or `model`: who runs the checks |
+| `long_run_seconds` | 60 | Seconds a main-session command is expected to take, above which it starts in the background |
 
-Set a value with one line per key, in the form `ordo <key>: <value>`, for example `ordo watch_check_minutes: 5`; the number keys take a positive integer. The project `CLAUDE.md` beats `~/.claude/CLAUDE.md`; a line with another value is ignored and the next level or the default applies. A check interval of 10 minutes or more runs in `model` mode (one model turn per check): a Monitor lasts at most 30 minutes.
+Set a value with one line per key, in the form `ordo <key>: <value>`, for example `ordo watch_check_minutes: 5`; the number keys take a positive integer. The project `CLAUDE.md` beats `~/.claude/CLAUDE.md`; a line with another value, or a value with anything after the number, is ignored and the next level or the default applies; in one file the last valid line wins. A check interval of 10 minutes or more runs in `model` mode (one model turn per check): a Monitor lasts at most 30 minutes.
 
 Known limits:
 
 - A foreground helper cannot be watched; only your Esc stops it.
 - A live run of a hung helper is not part of the plugin's tests.
+
+## Parallel work
+
+After you approve a plan, the tasks that depend on no other task start at once. The architect first creates a separate worktree (its own folder and branch) for each one from the feature branch (the branch the plan's work collects on), then starts the helpers together; each works only in its own worktree, and if a worktree cannot be created the architect says so in one line and does those tasks in sequence in the existing checkout, never silently. A task lands when it is merged into the feature branch. A task that needs another task's output waits until that task has landed. Each task is reviewed when it finishes and lands one at a time, by merge, never rebase. Tasks that touch the same file meet at merge: the later task merges the feature branch into its own branch, resolves the conflicts and reruns its tests; a resolution that changed logic is reviewed again before it lands.
+
+The session carries on without asking and comes to you only for a real decision: a paid run, a design choice or a gap in the spec. It puts all open questions in one message; tasks that do not depend on the answers keep running. One task, or a chain of dependent tasks, runs as before. Nothing is skipped: reviews, eval plans, your yes before a paid eval and your permission to commit all apply as without parallel work.
+
+| Key | Default | Covers |
+|---|---|---|
+| `max_parallel` | 3 | Most helpers running at once |
+
+After plan approval, the cap counts every helper started for the plan's work (dev, code-reviewer, qa, po), not only devs, and not the panel seats before approval; work beyond it waits.
+
+The line form and the precedence are as for the watch settings above. An invalid `max_parallel` line is not used, and the session tells you which file, the value it ignored and the value it uses.
+
+Known limits:
+
+- The parallel eval cases (`parallel-start-independent`, `parallel-dependent-in-order`) do not reliably pass on a Mac with Homebrew git (measured on one Apple-silicon Mac): inside the `claude plugin eval` sandbox git cannot run, because the sandbox blocks reading Homebrew's git (`/opt/homebrew/Cellar`) and the Command Line Tools' git (`/Library/Developer/CommandLineTools`), and blocks the cache file Apple's `/usr/bin/git` writes. Worktrees and merges in parallel work are not tested by an eval.
 
 ## Add-on settings
 
@@ -331,7 +352,29 @@ Never logged: prompt text, agent output (apart from one verdict word), error tex
 
 Lines older than 90 days are removed the next time a line is written, and the summary ignores them. To read the log, open it with any editor or `cat`, or say `show my usage` (the `ordo:feedback` skill prints the summary). To clear it, ask the `ordo:feedback` skill in words (for example "clear my usage log"): it shows the path, the line count and the period, and deletes only that file after your yes. To turn logging off, set the line `ordo usage_log: off` in your project `CLAUDE.md` or in `~/.claude/CLAUDE.md` (the skill shows you the line; it edits no `CLAUDE.md`); the existing file stays until you clear it. The hooks make no network call and spawn no process; they fail open and print nothing.
 
-`/ordo:feedback` runs only when you start it (nothing in the plugin starts it for you). It asks three plain questions (what happened, what you expected, anything else), builds a report with the labels of the bug template, adds the list of all 13 switches and the 10 value settings with their level (`project`, `global` or `default`; never a file path; whether or not `usage_log` is on), adds a usage summary when `usage_log` is on (you can drop it), removes paths, e-mail addresses and the terms of `~/.config/ordo/private-terms.txt` (best effort), prints the full text and sends nothing until you answer yes to that exact text. A GitHub issue is public and permanent. After a yes it sends with `gh issue create` when `gh` is installed, otherwise it prints the text and the new-issue link for you to paste. The repository address is read from the `repository` field of `plugin.json` (`https://github.com/gfarkas-ep/ordo`); when that field is not set, nothing is sent and the text is only printed. "Show my usage" prints the summary and sends nothing.
+`/ordo:feedback` runs only when you start it (nothing in the plugin starts it for you). It asks three plain questions (what happened, what you expected, anything else), builds a report with the labels of the bug template, adds the list of all 13 switches and the 12 value settings with their level (`project`, `global` or `default`; never a file path; whether or not `usage_log` is on), adds a usage summary when `usage_log` is on (you can drop it), removes paths, e-mail addresses and the terms of `~/.config/ordo/private-terms.txt` (best effort), prints the full text and sends nothing until you answer yes to that exact text. A GitHub issue is public and permanent. After a yes it sends with `gh issue create` when `gh` is installed, otherwise it prints the text and the new-issue link for you to paste. The repository address is read from the `repository` field of `plugin.json` (`https://github.com/gfarkas-ep/ordo`); when that field is not set, nothing is sent and the text is only printed. "Show my usage" prints the summary and sends nothing.
+
+## Terms
+
+Words ordo uses in its replies and reports, in plain language.
+
+- **Architect**: the main Claude Code session. It plans, sets the test seams and delegates; the agents do the coding, reviewing and checking.
+- **Tier 0, 1, 2**: how much process a change gets. Tier 0 changes no behaviour (a typo, a version raise) and is done directly. Tier 1 changes behaviour: test first, one review at the end. Tier 2 is hard to reverse or touches security, real data, a contract or several modules: spec, plan review, a review after each task, qa and acceptance.
+- **Spec, AC**: the spec says what one piece of work must do; each AC (acceptance criterion) is one testable "Given ..., when ..., then ..." line in it.
+- **Seam**: the public boundary a test checks behaviour at, without reaching inside the code.
+- **Cheapest real test**: the cheapest test that could prove an idea wrong, run before anything is built on it.
+- **Consult panel**: dev, qa and po review a plan before any code exists; the architect sums up and you approve.
+- **Mode A, Mode B**: an agent's two jobs. For `ordo:po`, Mode A is a panel seat and Mode B is accepting finished work; for `ordo:ba`, Mode A drafts the spec and Mode B revises it with your answers.
+- **Round N**: the count of review passes on one item. Round 1: any finding except `[wording]` sends the work back. Rounds 2 and 3: only keep-category findings do. Rounds 4 and 5: the architect asks you instead of sending it back again.
+- **Keep categories**: the eight kinds of finding that always block: security; real or personal data; data loss; money or runaway cost loops; false-green tests; irreversible or live-infrastructure change; unmet acceptance criterion; architecture (breaks a stated design principle).
+- **`[other]`, `[wording]`**: tags for findings outside the keep categories. `[wording]` is phrasing nothing relies on and never blocks; `[other]` is anything else, and blocks only in round 1.
+- **Verdicts**: code-reviewer returns APPROVED or CHANGES, qa returns PASS or FAIL, po returns ACCEPTED, REJECTED or ESCALATE (a question only you can answer). DISPUTED (kept) means a reviewer kept a finding after the architect disagreed with it; it goes to you.
+- **False-green test**: a test that passes when the behaviour is wrong.
+- **Over-pin**: a test that pins one-off wording or a one-time decision no caller relies on; it is removed in the same round.
+- **Recommend:**: the line under each question to you; answer "yes" to accept it, or say what you want instead.
+- **Low-priority list, lessons**: `LOW_PRIORITY.md` holds findings and ideas the current goal does not need, worked on only when you promote one; `LESSONS.md` holds improvement ideas from a retro, never worked from directly.
+- **Eval plan**: the cases, expected pass rate, time (and cost, unless switched off) and stop rule of a paid eval run, shown to you before it starts; nothing runs without your yes.
+- **Stall watch**: the check on a background helper or on a background command the main session started itself. `report:` is a progress note, `suspect:` means no visible progress, and `stalled: <cause>, <action>` is what the architect tells you when it judges the helper stuck.
 
 ## Notes
 
