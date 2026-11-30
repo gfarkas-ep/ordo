@@ -15,6 +15,8 @@ Load the `ordo:goal` skill: every brief starts with the current goal.
 
 Save it in the project as `docs/plans/<YYYY-MM-DD>-<slug>.md` (today's date, slug from the goal). Create `docs/plans/` (and `docs/`) when missing. Never overwrite silently: when that file already exists (same day, same slug), pick a new slug or ask. The file survives a reboot and a compaction. A plan file exists whenever this skill runs, at any tier; work that never runs consult-panel has none. A consult without a spec still saves the plan.
 
+The plan builds only for the gap the Measure step of `ordo:refine` found: its "Cheapest real test" may cite the Measure result instead of running a second test, and the rule that the test runs before any build task stays for what Measure did not cover.
+
 The plan holds:
 
 - **Goal** and success criteria.
@@ -44,7 +46,7 @@ Every seat prompt also carries the question rule: a question for the user is pla
 
 - `ordo:dev`: "Review this plan as the implementer. Edit nothing. Report: tasks that are unclear or mis-sized, files or callers the plan missed, a simpler approach if one exists, and your estimate of the riskiest task. Tag a point `[wording]` only when it is just the phrasing of a doc, comment, message or name that no caller or user relies on (text the model acts on counts only when the point names a concrete wrong action); a keep-category, spec-gap or unsure point is not tagged `[wording]`. Under 400 words."
 - `ordo:qa`: "Review this plan as QA. Edit nothing. Report: whether the seams can catch the risks listed, missing failure cases, behaviours with no planned test, and how each task's verify step could pass while the behaviour is wrong. Tag a point `[wording]` only when it is just the phrasing of a doc, comment, message or name that no caller or user relies on (text the model acts on counts only when the point names a concrete wrong action); a keep-category, spec-gap or unsure point is not tagged `[wording]`. Under 400 words."
-- `ordo:po` (Mode A): "Review this plan against the spec. Edit nothing. Report: value and scope, proposed cuts, spec gaps, and escalations. Tag a point `[wording]` only when it is just the phrasing of a doc, comment, message or name that no caller or user relies on (text the model acts on counts only when the point names a concrete wrong action); a keep-category, spec-gap or unsure point is not tagged `[wording]`. Under 400 words."
+- `ordo:po` (Mode A): "Review this plan against the spec. Edit nothing. Report: value and scope, proposed cuts and tasks that build beyond the measured gap, spec gaps, and escalations. Tag a point `[wording]` only when it is just the phrasing of a doc, comment, message or name that no caller or user relies on (text the model acts on counts only when the point names a concrete wrong action); a keep-category, spec-gap or unsure point is not tagged `[wording]`. Under 400 words."
 
 ## 3. Synthesise
 

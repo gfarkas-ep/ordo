@@ -17,13 +17,21 @@ Load the `ordo:grill` skill on the request first, before any other action. It in
 
 **Done when** the grill has finished and you can summarise its outcome in a few lines.
 
-## 2. Draft
+## 2. Measure
 
-Measure the material you name for the BA: file count and estimated tokens (bytes/4, for example `wc -c`). The values are the first level that sets them: the brief, then the project's CLAUDE.md, then the global `~/.claude/CLAUDE.md`, then the defaults. Four keys, default in brackets: `reader_threshold_tokens` (200000), `reader_threshold_files` (10), `reader_cap_tokens` (80000), `reader_cap_files` (10). The CLAUDE.md levels use one line per key in the form `ordo <key>: <positive integer>`; ignore a line with an unknown key or a value that is not a positive integer.
+Never skipped. Find out what today already does of the goal, with the cheapest evidence that shows it: for a change in how the session or an agent behaves, the rule text plus existing traces or eval results; for a code feature, reading or running the code; otherwise whatever fits. Free evidence first; a paid run only through `ordo:eval-plan`. A point free evidence cannot answer, and the user declines to pay for, is "not measured" and counts as gap.
+
+When today already does all or most of the goal, do not dispatch the BA: show the user what you measured, recommend cancelling or shrinking the goal, and wait. Cancel ends the run; shrink or continue goes on, shrink with the smaller goal. Otherwise, and after a shrink or continue, the BA brief carries the Measure result and says to spec only the gap.
+
+**Done when** you hold the Measure result and, when it found the goal mostly done, the user has decided.
+
+## 3. Draft
+
+Size the material you name for the BA: file count and estimated tokens (bytes/4, for example `wc -c`). The values are the first level that sets them: the brief, then the project's CLAUDE.md, then the global `~/.claude/CLAUDE.md`, then the defaults. Four keys, default in brackets: `reader_threshold_tokens` (200000), `reader_threshold_files` (10), `reader_cap_tokens` (80000), `reader_cap_files` (10). The CLAUDE.md levels use one line per key in the form `ordo <key>: <positive integer>`; ignore a line with an unknown key or a value that is not a positive integer.
 
 When the material is large (at or above `reader_threshold_tokens`, or more than `reader_threshold_files` files), put a recommended split into the BA's brief: groups of whole files, or explicit line ranges for one huge file, each group within `reader_cap_tokens` and `reader_cap_files`. You recommend only; the BA dispatches the readers. You dispatch no reader yourself, except in the fallback below.
 
-Dispatch `ordo:ba` (Mode A: draft) in the foreground, with the request, the grill summary, the relevant code and doc paths and the recommended split, if any. Note its agent id or name: every later round goes to the same BA.
+Dispatch `ordo:ba` (Mode A: draft) in the foreground, with the request, the grill summary, the relevant code and doc paths, the Measure result and the recommended split, if any. Note its agent id or name: every later round goes to the same BA.
 
 When the draft has a `## Needs readers` section, run the fallback below first; the Read check then applies to the BA's revision after the resume. Otherwise, before using the draft, check its `## Read` list: it starts with a `Reading set:` line, and every file you named must appear, covered to its last line. A line marked `(via reader)` counts as covered. When one is missing or stops short, send the BA back with SendMessage to finish reading and revise, before showing any questions to the user, unless the BA lists it under Not verified as missing, unreadable, or not covered by readers after its resend; then raise that with the user instead of sending the BA back.
 
@@ -31,23 +39,23 @@ When the draft has a `## Needs readers` section, run the fallback below first; t
 
 **Done when** the BA has returned a draft spec with a `## Questions` section.
 
-## 3. Question loop
+## 4. Question loop
 
 1. Show the user the BA's `## Questions` verbatim, numbers and recommendations kept. Exception: a question that fails the `ordo:goal` question rule on substance (unexplained jargon, not exactly one recommendation, already answered by the design document, ADRs or memory, an implementation detail), or touches a stated design principle, goes back to the same BA with SendMessage to be reworked (or replaced by the design question, per `ordo:goal`) before anything is shown. The BA's own `— Recommended: <answer>` form meets the format: a question goes back never for format alone. You never edit a question yourself.
 2. Send the user's answers to the same BA with SendMessage (Mode B: revise), keyed by question number, e.g. "Q2: yes; Q4: CSV only".
 3. Repeat until the BA returns `none` under Questions, or the user says to stop. On stop, send the BA "the user stopped the questions" so it moves open items to Assumptions.
 
-If SendMessage cannot reach the BA, dispatch a new `ordo:ba` in Mode B (foreground) with the request, the grill summary, the relevant code and doc paths, the last Output block and the answers. Later rounds go to this new BA. Check its `## Read` list as in step 2 before using its output.
+If SendMessage cannot reach the BA, dispatch a new `ordo:ba` in Mode B (foreground) with the request, the grill summary, the relevant code and doc paths, the last Output block and the answers. Later rounds go to this new BA. Check its `## Read` list as in step 3 before using its output.
 
 **Done when** Questions is `none`.
 
-## 4. Confirm
+## 5. Confirm
 
-Show the user the final spec's Assumptions and ask them to confirm or correct them. A correction counts as an answer: send it to the BA (Mode B), never into the spec by your hand. If the BA's revision returns questions, go back to step 3.
+Show the user the final spec's Assumptions and ask them to confirm or correct them. A correction counts as an answer: send it to the BA (Mode B), never into the spec by your hand. If the BA's revision returns questions, go back to step 4.
 
 **Done when** the user has confirmed the Assumptions.
 
-## 5. Save
+## 6. Save
 
 The BA cannot write files, so you save. Take the `## Spec` section of the BA's last reply verbatim, Assumptions included, without edits.
 
@@ -56,7 +64,7 @@ The BA cannot write files, so you save. Take the `## Spec` section of the BA's l
 
 **Done when** the spec is saved (Tier 2) or held in the conversation (Tier 1).
 
-## 6. Hand off
+## 7. Hand off
 
 The acceptance criteria:
 
@@ -77,4 +85,4 @@ For a user decision made after the spec exists that changes an acceptance criter
 4. Run no full `ordo:qa` and no `ordo:po` again. Re-run only the test or check tied to that criterion; when it asserts the old criterion, update it first (in a running dev fix brief, otherwise yourself for a one-line check, or `ordo:dev` for anything larger).
 5. Tell the user in one line what changed.
 
-A decision that changes behaviour or a contract, or any doubt about which it is, is a normal revise (step 3): the full Output block, files read as before. When the BA says a short revise touches behaviour or a contract, go back to the normal revise.
+A decision that changes behaviour or a contract, or any doubt about which it is, is a normal revise (step 4): the full Output block, files read as before. When the BA says a short revise touches behaviour or a contract, go back to the normal revise.

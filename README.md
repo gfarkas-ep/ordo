@@ -15,7 +15,7 @@ ordo makes Claude Code work to a discipline: process sized by tier (a typo fix g
 | `ordo:coach` | agent (Opus, read-only) | Called only by `ordo:improve`: screens one lesson (refused, already covered or accepted) and drafts candidate add-on files; it writes nothing |
 | `ordo:tdd` | skill | Test-first method: seams, red-green loop, test anti-patterns |
 | `ordo:diagnose` | skill | Bug, failure or slowdown: reproduce, find the seam, fix test-first |
-| `ordo:refine` | skill | Grill, then the ba question loop, until the spec has no open questions |
+| `ordo:refine` | skill | Grill, then Measure what today already does (mostly done: stop and recommend cancelling or shrinking the goal), then the ba question loop on the gap, until the spec has no open questions |
 | `ordo:consult-panel` | skill | Plan review by dev, qa and po before Tier 2 work; the plan is saved at `docs/plans/<date>-<slug>.md` with a Progress section and the decisions taken after the panel |
 | `ordo:decision` | skill | Records a decision as a short ADR in `docs/decisions/` |
 | `ordo:grill` | skill | Interviews you until a plan has no open questions |
