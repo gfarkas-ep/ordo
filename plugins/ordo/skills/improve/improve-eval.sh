@@ -18,7 +18,7 @@
 # restore: the entry becomes the add-on (the current one is saved to history first); an entry that records "no previous add-on" removes the add-on.
 # run: --case is the lesson case (red and lesson stages; the regression stage does not run it, AC28). --out must be a new folder under
 #   <root>/ordo/improve/ (absolute; no results.json in it yet). --allow-tools TOOL is passed to claude as is, once per option; the plugin cases of a
-#   regression need the grants of their batch tag (ba-readers and bash-skills: Bash, worth-it: Edit, reader-write: Write, dev-agent: Bash, Edit and Write, as scripts/run-eval-suite.sh
+#   regression need the grants of their batch tag (ba-readers and bash-skills: Bash, worth-it: Edit, reader-write: Write, dev-agent and bg-runs: Bash, Edit and Write, as scripts/run-eval-suite.sh
 #   has them), so a regression refuses plugin cases that need different grants, or a --allow-tools that differs from theirs. --scaffold is always on.
 # Settings files: a file that is not valid UTF-8 is ignored when iconv exists. Difference from the plugin's Python settings reader: Python's strip() also trims Unicode
 #   whitespace around a line; this script trims ASCII whitespace and CR only.
@@ -279,7 +279,7 @@ EOF
       [ -f "$plugroot/evals/$_c/prompt.md" ] || die "plugin case '$_c' not found in $plugroot/evals"
       _g=
       for _t in $(sed -n 's/^tags: *\[\(.*\)\]$/\1/p' "$plugroot/evals/$_c/prompt.md" | tr -d ' ' | tr ',' ' '); do
-        case $_t in ba-readers|bash-skills) _g="$_g Bash" ;; worth-it) _g="$_g Edit" ;; reader-write) _g="$_g Write" ;; dev-agent) _g="$_g Bash Edit Write" ;; esac
+        case $_t in ba-readers|bash-skills) _g="$_g Bash" ;; worth-it) _g="$_g Edit" ;; reader-write) _g="$_g Write" ;; dev-agent|bg-runs) _g="$_g Bash Edit Write" ;; esac
       done
       _g=$(norm "$_g")
       if [ -n "$need_set" ] && [ "$_g" != "$need" ]; then die "the plugin cases need different tool grants ('$need' and '$_g'); run them in separate invocations"; fi

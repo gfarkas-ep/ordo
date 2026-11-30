@@ -580,7 +580,7 @@ while IFS='|' read -r bname btag bflags; do
 done <<TABLE
 $(sed -n 's/^  "\([a-z-]*|[a-z-]*|[^"]*\)"$/\1/p' "$root/scripts/run-eval-suite.sh")
 TABLE
-eq "the suite's batch table was read (10 batches)" 10 "$nb"
+eq "the suite's batch table was read (11 batches)" 11 "$nb"
 
 echo "pass=$pass fail=$fail"
 [ "$fail" -eq 0 ]
