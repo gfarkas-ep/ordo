@@ -26,7 +26,7 @@ Work the two axes separately, so one cannot mask the other.
 
 **Spec axis**
 - Each requirement: met / partial / missing, with `file:line` evidence.
-- Behaviour the spec did not ask for (scope creep).
+- Behaviour the spec did not ask for (scope creep), changed lines that do not trace to the spec or do not match the surrounding style, and a rewrite where a small edit would do.
 - Requirements that look implemented but behave wrongly.
 
 **Standards axis**, in priority order:
@@ -36,6 +36,10 @@ Work the two axes separately, so one cannot mask the other.
 4. **Performance**: N+1 queries, unbounded loops or queries, missing indexes, resource leaks.
 5. **Project rules**: anything the project's docs mark as forbidden or known-trap. A breach of an explicit project rule is a finding; tag it by the category it fits.
 6. **Smells** (always judgement calls, and a documented project standard overrides them): mysterious name, duplicated code, speculative generality, feature envy, shotgun surgery, middle man.
+7. **Structure**: judge the diff against the project language's practice for structure, architecture and separation (module and package layout, layering, coupling, where each kind of code lives, idioms), and for one job per module whatever its size. When the project has a design document, judge against it too; an `[architecture]` finding follows the rule below. Name the module that should hold misplaced code.
+8. **Growth**: when the change grows a source file so it ends longer than 1,000 lines (one already over that it grows counts; tests included; generated and data files not), state its line count and judge whether it still has one clear job. Never CHANGES for the count alone.
+
+When the existing layout breaks the language's practice and the change correctly follows it, list the mismatch under "Out of scope" with `file:line` and the practice it breaks, never as a blocking finding.
 
 Skip what linters and formatters already enforce. Pre-existing issues documented as known are not findings.
 

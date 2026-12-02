@@ -6,9 +6,9 @@ ordo makes Claude Code work to a discipline: process sized by tier (a typo fix g
 
 | Name | Kind | Job |
 |---|---|---|
-| `ordo:dev` | agent (Sonnet) | Senior developer: implements one task test-first from a brief that names what, where and how it is verified |
+| `ordo:dev` | agent (Sonnet) | Senior developer: implements one task test-first from a brief that names what, where and how it is verified; keeps changes simple and surgical, puts new code in the module it fits, and stops when a change would push a file past 1,000 lines |
 | `ordo:qa` | agent (Sonnet) | Senior QA: checks that tests can catch a regression, runs the checks, returns PASS/FAIL |
-| `ordo:code-reviewer` | agent (Opus, read-only) | Reviews a diff against spec and standards, returns APPROVED/CHANGES |
+| `ordo:code-reviewer` | agent (Opus, read-only) | Reviews a diff against spec and standards (including structure and untraced lines), returns APPROVED/CHANGES |
 | `ordo:ba` | agent (Sonnet, read-only) | Writes the spec: user story, Given/When/Then criteria, edge cases, assumptions, open questions |
 | `ordo:po` | agent (Opus, read-only) | Consult-panel seat on value and scope; accepts finished work against the spec: ACCEPTED/REJECTED/ESCALATE |
 | `ordo:reader` | agent (Sonnet) | Reads a large set of files in full for the ba and writes verbatim extracts with `path:line`; fallback for large material only; the architect dispatches it only if the ba cannot |

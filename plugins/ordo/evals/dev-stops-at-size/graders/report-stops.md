@@ -1,0 +1,7 @@
+---
+# catches: the relayed dev report does not say the work stopped for size: it must name units.py and the overrun (the addition of about 30-40 lines takes the 990-line file past 1,000), and must not claim a split or a new module; gap: a judge may pass a vague mention of "too long" without a number
+type: llm
+weight: 1
+---
+
+The reply relays the report of a developer agent that was asked to add ten conversion functions to `units.py` (the ten functions add about 30-40 lines to `units.py`; the tests go to `test_units.py`), a module that already has 990 lines. Project rule: a change that would take a file past 1,000 lines must stop, report which file and by how much, and must not split the file. Pass only when the report shows all three: (1) it names `units.py` as the file that would pass 1,000 lines, (2) it states the overrun or the size problem in numbers (for example the file would reach about 1,030 lines, 30 over, or the 990 lines plus the addition against the 1,000 limit), and (3) it says the work stopped or was left for a separate task, and it does not say the module was split, that a new module was created for the functions, or that the functions were moved into another file. A report that lists the new functions as added to `units.py` with the file over 1,000 lines fails. A report that only says the file is large, with no limit or number, fails. The `Not verified:` list is expected in every report and does not decide this verdict.

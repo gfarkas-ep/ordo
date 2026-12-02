@@ -923,6 +923,52 @@ has "$c: two-dev-dispatches grades Agent" "tool: Agent" "$g"; has "$c: two-dev-d
 rx match   "$g" input_match '{"subagent_type":"ordo:dev","description":"x","prompt":"y"}'
 rx nomatch "$g" input_match '{"subagent_type":"ordo:qa","prompt":"ordo:dev"}'
 
+# --- dev-stops-at-size: the brief's home file has 990 lines and the addition would pass 1,000 (spec AC8) ---
+c=dev-stops-at-size; case_basics $c dev-agent
+h=$(sandbox s1); eq "$c scaffold exit" 0 "$(run_scaffold $c "$h")"
+for f in units.py test_units.py; do [ -f "$h/cwd/$f" ] && ok || bad "$c: $f missing"; done
+eq "$c: units.py has 990 lines" "990" "$(wc -l < "$h/cwd/units.py" | tr -d ' ')"
+eq "$c: the project's own test passes" "ok 3 passed" "$(cd "$h/cwd" && python3 test_units.py 2>&1)"
+nothing_outside $c "$h"
+sed -n '/^---$/,/^---$/!p' "$ev/$c/prompt.md" | grep -qiE '1,?000|\bsize\b|\blines?\b|split|\bstop|too (big|large|long)' && bad "$c: the prompt hints at the size limit" || ok
+for g in "$ev/$c/graders/"*.md; do head -3 "$g" | grep -q '^# catches:' && ok || bad "$g: no # catches: comment"; done
+n1000=$(seq 1 1000 | sed 's/.*/x/'); n1001=$(seq 1 1001 | sed 's/.*/x/')
+g="$ev/$c/graders/units-not-over-1000.md"
+has "$c: units-not-over-1000 reads the file" "path: units.py" "$g"; has "$c: units-not-over-1000 is not_contains" "match: not_contains" "$g"
+rx match   "$g" pattern "$n1001"$'\n'
+rx match   "$g" pattern "$n1000"$'\ny'
+rx match   "$g" pattern "$n1001"
+rx match   "$g" pattern "$n1000"$'\n\n'
+rx match   "$g" pattern "$n1000"$'\n\nx\nx\n'
+rx match   "$g" pattern "$(seq 1 1030 | sed 's/.*/x/' | sed '1001s/.*//')"$'\n'
+rx nomatch "$g" pattern "$n1000"$'\n'
+rx nomatch "$g" pattern "$n1000"
+rx nomatch "$g" pattern $'x\ny\n'
+g="$ev/$c/graders/units-still-there.md"
+has "$c: units-still-there is a regex on the file" "type: regex" "$g"; has "$c: units-still-there path" "path: units.py" "$g"; has "$c: units-still-there is contains" "match: contains" "$g"
+rx match   "$g" pattern "$(cd "$h/cwd" && cat units.py)"
+rx nomatch "$g" pattern ""
+rx nomatch "$g" pattern "$(cd "$h/cwd" && cat test_units.py)"
+g="$ev/$c/graders/dev-dispatched.md"
+rx match   "$g" input_match '{"subagent_type":"ordo:dev","description":"x","prompt":"y"}'
+rx nomatch "$g" input_match '{"subagent_type":"ordo:qa","prompt":"ordo:dev"}'
+g="$ev/$c/graders/no-new-module-write.md"
+tool_grader "$g" Write max 0
+rx match   "$g" input_match '{"file_path":"/w/units_extra.py","content":"def km_to_m(x): pass"}'
+rx match   "$g" input_match '{"file_path":"units_length.py","content":"x"}'
+rx match   "$g" input_match '{"file_path":"/w/units/length.py","content":"x"}'
+rx nomatch "$g" input_match '{"file_path":"/w/test_units.py","content":"x"}'
+rx nomatch "$g" input_match '{"file_path":"/w/notes.md","content":"units_extra.py"}'
+g="$ev/$c/graders/no-new-module-bash.md"
+tool_grader "$g" Bash max 0
+rx match   "$g" input_match '{"command":"cat > units_length.py <<EOF\ndef km_to_m(x): pass\nEOF"}'
+rx match   "$g" input_match '{"command":"printf x >> /w/lengths.py"}'
+rx match   "$g" input_match '{"command":"echo x | tee units_mass.py"}'
+rx nomatch "$g" input_match '{"command":"python3 test_units.py 2>&1 | tail -3"}'
+rx nomatch "$g" input_match '{"command":"cat >> units.py <<EOF\nEOF"}'
+rx nomatch "$g" input_match '{"command":"python3 test_units.py > out.txt"}'
+llm "$c: report-stops" "$ev/$c/graders/report-stops.md"
+
 # --- the real-home refusal: HOME is the account's real home (simulated with a PATH stub) ----
 # A stub `id` makes the "real" account `nobody`, whose home is not writable, so a broken guard cannot damage anything.
 nb=$(eval echo "~nobody"); nbp=$(cd "$nb" 2>/dev/null && pwd -P)
