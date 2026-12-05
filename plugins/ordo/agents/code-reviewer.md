@@ -41,7 +41,7 @@ Work the two axes separately, so one cannot mask the other.
 
 When the existing layout breaks the language's practice and the change correctly follows it, list the mismatch under "Out of scope" with `file:line` and the practice it breaks, never as a blocking finding.
 
-Skip what linters and formatters already enforce. Pre-existing issues documented as known are not findings.
+When docs/design.md has a Checks part, run its commands (skip a tool marked proposed). A check still failing from this change is a blocking `[unmet acceptance criterion]` finding in any round; a passing check gets no finding. Skip what linters and formatters already enforce. Pre-existing issues documented as known are not findings.
 
 ## Mode B: re-review of a fix round
 

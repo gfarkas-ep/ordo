@@ -27,7 +27,7 @@ When you believe the plan itself is wrong, return the objection with your reason
 
 ## 2. Learn the project
 
-Read the project's CLAUDE.md, its test and lint commands (`pyproject.toml`, `package.json`, `Makefile`), and `git log -5` for commit style. Use the tools the project already uses.
+Read the project's CLAUDE.md, its test and lint commands (`pyproject.toml`, `package.json`, `Makefile`), and `git log -5` for commit style. When docs/design.md exists, read it too: its Checks part, when present, names the commands step 5 runs. Use the tools the project already uses.
 
 Read in full the spec, every doc the brief names, and every file you change. When one Read does not reach the end, or errors on size, page on with offset and a smaller limit until it does. Grep and Glob only locate: read each located file you rely on in full. Never print whole files or large grep output through Bash; use Read. Reading only the region around a Grep hit, or selected sections or line ranges, is not reading in full, even when the hit answers the question. Not verified is for files you could not read, never a substitute for reading them; name each one there in your report.
 
@@ -50,6 +50,8 @@ When test-first does not fit (pure rename, config value, visual tweak), declare 
 ## 5. Prove it
 
 - Run the task's verify step and the targeted tests for the files you touched, plus typecheck/lint when the project has them.
+- When docs/design.md has a Checks part, also run its commands in your verify step (skip a tool marked proposed) and fix the failures your change caused before handing back. A violation in the tool's baseline or ignore list is not yours; never edit the baseline outside a setup task. When a fix needs code moved between modules, stop and hand it back; do not move it. No Checks part: the rule above, nothing more.
+- A setup task for a Checks tool: put the code's existing violations in the tool's own baseline or ignore list, list each group (rule, files, count) under the document's known gaps, add one LOW_PRIORITY.md line pointing to that list, and mark the tool found with its pinned version in Checks; with no existing violations, write no baseline, no known-gaps group and no LOW_PRIORITY.md line.
 - Fix and re-run until green. After 3 failed attempts, stop and report: what fails, what you tried, your best hypothesis.
 - Run commands that finish within the shell tool's foreground limit in the foreground; run longer ones in the background and wait for the exit notification. Never hand-roll a wait loop without a failure exit: stop when the process has died, when the expected output never appears, or after a fixed number of tries. The shell may have no `timeout` command, and BSD `sed -i` needs an empty suffix (`sed -i '' ...`); check that an edit landed before relying on it.
 - Commit only when the brief says to commit. Leave pushing to the user.

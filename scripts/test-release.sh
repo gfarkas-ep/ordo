@@ -17,7 +17,7 @@ plugin=plugins/ordo/.claude-plugin/plugin.json
 market=.claude-plugin/marketplace.json
 
 # --- manifests: version, strict-YAML frontmatter ---
-eq "plugin.json version" 0.22.0 "$(jq -r .version "$plugin" 2>/dev/null)"
+eq "plugin.json version" 0.23.0 "$(jq -r .version "$plugin" 2>/dev/null)"
 # frontmatter must be strict YAML (GitHub's renderer and other tools reject it otherwise):
 # no unquoted ": " in a plain value, no unquoted ":" inside a [flow, list]
 for f in plugins/ordo/skills/*/SKILL.md plugins/ordo/agents/*.md; do
