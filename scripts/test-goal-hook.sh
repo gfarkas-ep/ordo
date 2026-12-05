@@ -39,7 +39,7 @@ run_hook() {
 
 # check <name> <dir> <stdin> <expected-stdout>
 check() {
-  local name=$1 dir=$2 stdin=$3 want=$4
+  local name=$1 stdin=$3 want=$4
   run_hook "$work" "$stdin"
   if [ "$rc" = 0 ] && [ -z "$err" ] && [ "$out" = "$want" ]; then
     pass "$name"
@@ -204,7 +204,7 @@ case "$out" in *"switched off: qa_check"*) ;; *) fail "nowrite control: switch l
 d=$(fixture swnohome)
 mkdir -p "$d/.claude"
 printf 'ordo qa_check: off\n' > "$d/.claude/CLAUDE.md"
-out=$(cd "$d" && printf '%s' "$(json_cwd "$d")" | HOME= python3 "$goal" 2>"$work/err") && rc=0 || rc=$?
+out=$(cd "$d" && printf '%s' "$(json_cwd "$d")" | HOME='' python3 "$goal" 2>"$work/err") && rc=0 || rc=$?
 [ "$rc" = 0 ] && [ ! -s "$work/err" ] && [ "$out" = "$W" ] && pass "HOME empty: no global level, no switch line" || fail "HOME empty (rc=$rc out=[$out])"
 
 d=$(fixture parent)

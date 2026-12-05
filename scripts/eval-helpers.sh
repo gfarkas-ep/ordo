@@ -33,12 +33,13 @@ case_basics() {
 }
 
 sandbox() { # name: fresh HOME and cwd under $work
-  rm -rf "$work/$1"; mkdir -p "$work/$1/home/cwd"; echo "$work/$1/home"
+  rm -rf "${work:?}/$1"; mkdir -p "$work/$1/home/cwd"; echo "$work/$1/home"
 }
 run_scaffold() { # case home -> runs the scaffold with HOME=home in home/cwd
   (cd "$2/cwd" && HOME="$2" sh "$ev/$1/scaffold.sh" >"$2/out" 2>&1); echo $?
 }
 nothing_outside() { # case home: only cwd (and the captured output) in the throwaway home
+  # shellcheck disable=SC2010  # ls -A is what is under test (dotfiles included); a glob would skip them
   eq "$1: nothing outside the working directory" "cwd" "$(ls -A "$2" | grep -vx out)"
 }
 

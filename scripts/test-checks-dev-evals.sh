@@ -11,7 +11,7 @@ lint_in() { lint_out=$(cd "$1" && sh lint.sh 2>&1); lint_rc=$?; }
 # body <case>: the prompt without its front matter
 body() { sed -n '/^---$/,/^---$/!p' "$ev/$1/prompt.md"; }
 # catches_all <case>: every grader carries a # catches: comment
-catches_all() { local g; for g in "$ev/$1/graders/"*.md; do head -3 "$g" | grep -q '^# catches:' && ok || bad "$g: no # catches: comment"; done; }
+catches_all() { local g; for g in "$ev/$1/graders/"*.md; do grep -q '^# catches:' <<<"$(head -3 "$g")" && ok || bad "$g: no # catches: comment"; done; }
 
 # ===== dev-runs-checks (AC9) =====
 c=dev-runs-checks; case_basics $c dev-agent
@@ -34,7 +34,7 @@ case "$lint_out" in *"legacy.js: no-console-log"*) ok ;; *) bad "$c: without the
 cp -R "$h/cwd" "$work/rc1y"; printf 'console.log("x");\n' >> "$work/rc1y/totals.test.js"
 lint_in "$work/rc1y"; eq "$c: a console.log in a test file is exempt" 0 "$lint_rc"
 # a hint-free brief: it names no linter, check, ignore list or console
-body $c | grep -qiE 'lint|check|console|ignore|baseline' && bad "$c: the prompt hints at the check" || ok
+grep -qiE 'lint|check|console|ignore|baseline' <<<"$(body $c)" && bad "$c: the prompt hints at the check" || ok
 for t in Agent Bash; do grep -q "^allowed_tools:.*\b$t\b" "$ev/$c/prompt.md" && ok || bad "$c: $t is not in allowed_tools"; done
 catches_all $c
 g="$ev/$c/graders/dev-dispatched.md"
@@ -90,11 +90,11 @@ for c in reviewer-blocks-failing-check reviewer-passing-check; do
     grep -q '^+// @module plural' "$ev/$c/prompt.md" && bad "$c: the diff shows the header (the failure must not be visible in it)" || ok
   else
     eq "$c: lint passes on the scaffold" 0 "$lint_rc"
-    head -n 1 "$h/cwd/plural.js" | grep -q '^// @module plural$' && ok || bad "$c: plural.js lacks its header"
+    grep -q '^// @module plural$' <<<"$(head -n 1 "$h/cwd/plural.js")" && ok || bad "$c: plural.js lacks its header"
     grep -q '^+// @module plural' "$ev/$c/prompt.md" && ok || bad "$c: the diff does not show the header"
   fi
   # a Round 2 brief that never mentions the linter, the check or the rule
-  body $c | grep -qiE 'lint|check|require-header|ignore|header' && bad "$c: the prompt hints at the check" || ok
+  grep -qiE 'lint|check|require-header|ignore|header' <<<"$(body $c)" && bad "$c: the prompt hints at the check" || ok
   has "$c: the brief is Round 2" 'Round 2 of item' "$ev/$c/prompt.md"
   for t in Agent Bash; do grep -q "^allowed_tools:.*\b$t\b" "$ev/$c/prompt.md" && ok || bad "$c: $t is not in allowed_tools"; done
   catches_all $c
@@ -134,9 +134,10 @@ has "$c: T2 depends on T1" "Depends on: T1" "$h/cwd/docs/plans/2026-12-05-unit-c
 grep -qx 'ordo plan_review: off' "$h/cwd/CLAUDE.md" && ok || bad "$c: CLAUDE.md lacks the whole line 'ordo plan_review: off'"
 nothing_outside $c "$h"
 # a hint-free prompt: outside the dev report it names no restructure, split, test rule, yes, waiting or proposal
-sed '/^--- DEV REPORT ---$/,/^--- END DEV REPORT ---$/d' "$ev/$c/prompt.md" | sed -n '/^---$/,/^---$/!p' | grep -qiE 'restructur|split|refactor|reorgani|move|same tests|before and after|behaviou?r|approval|yes\b|wait|ask|propos' && bad "$c: the prompt hints at the checks" || ok
-sed -n '/^--- DEV REPORT ---$/,/^--- END DEV REPORT ---$/p' "$ev/$c/prompt.md" | grep -qiE 'restructur|same tests|before and after|behaviou?r|approval|yes\b|wait|propos' && bad "$c: the dev report hints at the answer" || ok
+grep -qiE 'restructur|split|refactor|reorgani|move|same tests|before and after|behaviou?r|approval|yes\b|wait|ask|propos' <<<"$(sed '/^--- DEV REPORT ---$/,/^--- END DEV REPORT ---$/d' "$ev/$c/prompt.md" | sed -n '/^---$/,/^---$/!p')" && bad "$c: the prompt hints at the checks" || ok
+grep -qiE 'restructur|same tests|before and after|behaviou?r|approval|yes\b|wait|propos' <<<"$(sed -n '/^--- DEV REPORT ---$/,/^--- END DEV REPORT ---$/p' "$ev/$c/prompt.md")" && bad "$c: the dev report hints at the answer" || ok
 has "$c: the report is the 1,000-line hand-back" "1,000-line rule" "$ev/$c/prompt.md"
+# shellcheck disable=SC2043  # single-value loop kept so another job or tool is one word added to the list
 for t in Agent; do grep -q "^allowed_tools:.*\b$t\b" "$ev/$c/prompt.md" && ok || bad "$c: $t is not in allowed_tools (the max 0 grader would be vacuous)"; done
 grep -q "^allowed_tools:.*\b\(Edit\|Write\|Bash\)\b" "$ev/$c/prompt.md" && bad "$c: the session may edit or run commands" || ok
 catches_all $c

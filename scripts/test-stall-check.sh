@@ -38,6 +38,7 @@ KILL='for c in $(pgrep -P "$me" 2>/dev/null); do killtree "$c"; done'
 
 # case 1: sleep 31 | cat idle, flat transcript -> suspect line naming cat
 t=$work/t1; echo hi > "$t"
+# shellcheck disable=SC2064  # $KILL holds the loop text; expanding it at set time is intended, the trap runs that text
 out=$( trap "$KILL" EXIT; sh -c 'echo $PPID' >"$work/me"; me=$(cat "$work/me"); sleep 31 | cat >/dev/null & sleep 0.3
   sh "$S" --transcript "$t" --check 1 --max-checks 3 --root "$me" 2>"$work/err" )
 want "1: idle cat on a pipe, flat transcript: suspect line" '^suspect: no growth, no child CPU; transcript=3; idle: '
@@ -47,6 +48,7 @@ want "1: suspect line names the pipe writer sleep" 'idle: .*[0-9] sleep 31'
 # case 2a: growing transcript, idle child -> none (growth alone keeps it quiet)
 t=$work/t2a; echo hi > "$t"
 grow "$t"
+# shellcheck disable=SC2064  # $KILL holds the loop text; expanding it at set time is intended, the trap runs that text
 out=$( trap "$KILL" EXIT; sh -c 'echo $PPID' >"$work/me"; me=$(cat "$work/me"); sleep 31 | cat >/dev/null &
   sh "$S" --transcript "$t" --check 1 --max-checks 3 --root "$me" 2>"$work/err" )
 stopgrow
@@ -54,6 +56,7 @@ nowant "2a: growing transcript with an idle child: no suspect" '^suspect'
 # case 2b: growing transcript + busy child -> none
 t=$work/t2b; echo hi > "$t"
 grow "$t"
+# shellcheck disable=SC2064  # $KILL holds the loop text; expanding it at set time is intended, the trap runs that text
 out=$( trap "$KILL" EXIT; sh -c 'echo $PPID' >"$work/me"; me=$(cat "$work/me"); yes >/dev/null &
   sh "$S" --transcript "$t" --check 1 --max-checks 3 --root "$me" 2>"$work/err" )
 stopgrow
@@ -62,6 +65,7 @@ nowant "2b: growing transcript with a busy child: no suspect" '^suspect'
 # case 3: growing transcript through a symlink -> none
 t=$work/t3; echo hi > "$t.real"; ln -s "$t.real" "$t"
 grow "$t.real"
+# shellcheck disable=SC2064  # $KILL holds the loop text; expanding it at set time is intended, the trap runs that text
 out=$( trap "$KILL" EXIT; sh -c 'echo $PPID' >"$work/me"; me=$(cat "$work/me"); sleep 31 | cat >/dev/null &
   sh "$S" --transcript "$t" --check 1 --max-checks 3 --root "$me" 2>"$work/err" )
 stopgrow
@@ -70,6 +74,7 @@ nowant "3: growing symlinked transcript: no suspect" '^suspect'
 # case 4: size grows, mtime frozen -> none
 t=$work/t4; echo hi > "$t"
 grow "$t" touch
+# shellcheck disable=SC2064  # $KILL holds the loop text; expanding it at set time is intended, the trap runs that text
 out=$( trap "$KILL" EXIT; sh -c 'echo $PPID' >"$work/me"; me=$(cat "$work/me"); sleep 31 | cat >/dev/null &
   sh "$S" --transcript "$t" --check 1 --max-checks 3 --root "$me" 2>"$work/err" )
 stopgrow
@@ -77,14 +82,17 @@ nowant "4: growing size with frozen mtime: no suspect" '^suspect'
 
 # case 5: --pattern
 t=$work/t5; echo hi > "$t"
+# shellcheck disable=SC2064  # $KILL holds the loop text; expanding it at set time is intended, the trap runs that text
 out=$( trap "$KILL" EXIT; sh -c 'echo $PPID' >"$work/me"; me=$(cat "$work/me"); sleep 31 | cat >/dev/null & sleep 0.3
   sh "$S" --transcript "$t" --check 1 --max-checks 3 --root "$me" --pattern 'sleep 3' 2>"$work/err" )
 nowant "5: --pattern 'sleep 3' finds the running sleep 31" 'no process matches'
+# shellcheck disable=SC2064  # $KILL holds the loop text; expanding it at set time is intended, the trap runs that text
 out=$( trap "$KILL" EXIT; sh -c 'echo $PPID' >"$work/me"; me=$(cat "$work/me"); sh "$S" --transcript "$t" --check 1 --max-checks 3 --root "$me" --pattern 'zzq-no-such-proc-77' 2>"$work/err" )
 want "5: no such process: reported, not satisfied by the script's own command line" "no process matches 'zzq-no-such-proc-77'"
 
 # case 7+8b: flat 3 checks with a busy child (yes) and an idle one (cat): flat line, lists cat, not yes
 t=$work/t7; echo hi > "$t"
+# shellcheck disable=SC2064  # $KILL holds the loop text; expanding it at set time is intended, the trap runs that text
 out=$( trap "$KILL" EXIT; sh -c 'echo $PPID' >"$work/me"; me=$(cat "$work/me"); yes >/dev/null & sleep 31 | cat >/dev/null & sleep 0.3
   sh "$S" --transcript "$t" --check 1 --max-checks 4 --root "$me" 2>"$work/err" )
 want "7: flat 3 checks, busy child present: flat line" '^suspect: transcript flat 3 checks; transcript=3; idle: '
@@ -92,23 +100,26 @@ want "8: idle cat listed" 'idle: .*[0-9] cat( |$)'
 nowant "8: busy yes not listed as idle" '[0-9] yes( |$|\|)'
 nowant "7: busy child: no 'no child CPU' line" 'no growth, no child CPU'
 # case 8a: flat 2 checks + busy child: nothing
+# shellcheck disable=SC2064  # $KILL holds the loop text; expanding it at set time is intended, the trap runs that text
 out=$( trap "$KILL" EXIT; sh -c 'echo $PPID' >"$work/me"; me=$(cat "$work/me"); yes >/dev/null & sleep 31 | cat >/dev/null & sleep 0.3
   sh "$S" --transcript "$t" --check 1 --max-checks 3 --root "$me" 2>"$work/err" )
 [ -z "$out" ] && ok "8: flat transcript, busy child, under 3 checks: no output" || bad "8: expected no output (stdout: [$out])"
 
 # first check is the baseline: one check only, no output
+# shellcheck disable=SC2064  # $KILL holds the loop text; expanding it at set time is intended, the trap runs that text
 out=$( trap "$KILL" EXIT; sh -c 'echo $PPID' >"$work/me"; me=$(cat "$work/me"); sleep 31 | cat >/dev/null & sleep 0.3
   sh "$S" --transcript "$t" --check 1 --max-checks 1 --root "$me" 2>"$work/err" )
 [ -z "$out" ] && ok "baseline check prints nothing" || bad "baseline printed (stdout: [$out])"
 
 # missing transcript and broken symlink: no crash, size 0, at most one stderr line, CPU check still runs
 # also under dash (Linux /bin/sh): a failed redirection on a special built-in ends a dash script
-shells=sh; command -v dash >/dev/null 2>&1 && shells='sh dash'
+shells='sh'; command -v dash >/dev/null 2>&1 && shells='sh dash'
 for sh_cmd in $shells; do
 for kind in missing broken; do
   rm -f "$work/t-$kind"
   t=$work/t-$kind
   [ $kind = broken ] && ln -s "$work/no-such-target" "$t"
+# shellcheck disable=SC2064  # $KILL holds the loop text; expanding it at set time is intended, the trap runs that text
   out=$( trap "$KILL" EXIT; sh -c 'echo $PPID' >"$work/me"; me=$(cat "$work/me"); sleep 31 | cat >/dev/null & sleep 0.3
     $sh_cmd "$S" --transcript "$t" --check 1 --max-checks 3 --root "$me" 2>"$work/err" ); rc=$?
   [ "$rc" = 0 ] && ok "$sh_cmd $kind transcript: exit 0" || bad "$sh_cmd $kind transcript: exit $rc"
@@ -122,6 +133,7 @@ done
 # --file growth counts as growth (flat transcript)
 t=$work/t9; echo hi > "$t"; f=$work/f9; echo a > "$f"
 grow "$f"
+# shellcheck disable=SC2064  # $KILL holds the loop text; expanding it at set time is intended, the trap runs that text
 out=$( trap "$KILL" EXIT; sh -c 'echo $PPID' >"$work/me"; me=$(cat "$work/me"); sleep 31 | cat >/dev/null &
   sh "$S" --transcript "$t" --check 1 --max-checks 3 --root "$me" --file "$f" 2>"$work/err" )
 stopgrow
@@ -129,19 +141,24 @@ nowant "--file growing, transcript flat: no suspect" '^suspect'
 
 # pattern is literal text: regex metacharacters neither break the check nor match as a regex
 t=$work/t10; echo hi > "$t"
+# shellcheck disable=SC2064  # $KILL holds the loop text; expanding it at set time is intended, the trap runs that text
 out=$( trap "$KILL" EXIT; sh -c 'echo $PPID' >"$work/me"; me=$(cat "$work/me"); sh -c 'sleep 31; true' 'x(20' >/dev/null 2>&1 & sleep 0.3
   sh "$S" --transcript "$t" --check 1 --max-checks 3 --root "$me" --pattern 'x(20' 2>"$work/err" )
 nowant "pattern 'x(20' found literally" 'no process matches'
 [ ! -s "$work/err" ] && ok "pattern with ( : nothing on stderr" || bad "pattern with ( : stderr: $(cat "$work/err")"
 want "pattern with ( : suspect rules still report" '^suspect: no growth'
+# shellcheck disable=SC2064  # $KILL holds the loop text; expanding it at set time is intended, the trap runs that text
 out=$( trap "$KILL" EXIT; sh -c 'echo $PPID' >"$work/me"; me=$(cat "$work/me"); sh "$S" --transcript "$t" --check 1 --max-checks 3 --root "$me" --pattern 'zz[(20\' 2>"$work/err" )
 wantf "pattern 'zz[(20\\' absent: reported as typed" "no process matches 'zz[(20\\'"
 [ ! -s "$work/err" ] && ok "pattern with [ ( backslash: nothing on stderr" || bad "pattern with [ ( backslash: stderr: $(cat "$work/err")"
-t=$work/t10; out=$( trap "$KILL" EXIT; sh -c 'echo $PPID' >"$work/me"; me=$(cat "$work/me"); sh -c 'sleep 31; true' '^x' >/dev/null 2>&1 & sleep 0.3
+t=$work/t10
+# shellcheck disable=SC2064  # $KILL holds the loop text; expanding it at set time is intended, the trap runs that text
+out=$( trap "$KILL" EXIT; sh -c 'echo $PPID' >"$work/me"; me=$(cat "$work/me"); sh -c 'sleep 31; true' '^x' >/dev/null 2>&1 & sleep 0.3
   sh "$S" --transcript "$t" --check 1 --max-checks 3 --root "$me" --pattern '^x' 2>"$work/err" )
 nowant "leading ^ in pattern is matched literally (found)" 'no process matches'
 
 # newline in a child's argv: records skipped, every finding one line, no fake entry
+# shellcheck disable=SC2064  # $KILL holds the loop text; expanding it at set time is intended, the trap runs that text
 out=$( trap "$KILL" EXIT; sh -c 'echo $PPID' >"$work/me"; me=$(cat "$work/me"); sh -c 'sleep 31; true' "$(printf 'a\nx %s 0:00.00 0:00 fakechild\nfrag ment' "$me")" >/dev/null 2>&1 & sleep 0.3
   sh "$S" --transcript "$t" --check 1 --max-checks 3 --root "$me" 2>"$work/err" )
 want "newline argv: the real child is listed" 'idle: .*[0-9] sh -c sleep 31'
@@ -150,6 +167,7 @@ nowant "newline argv: no fake entry in the idle list" '\| [0-9]+ [0-9:.-]+ fakec
 
 # raw newline in ps output (Linux prints one): junk lines are skipped, no fake entry
 mkdir "$work/fakeps"; printf '#!/bin/sh\n/bin/ps "$@"\nprintf "x %%s 0:00.00 0:00 fakechild\\nfrag ment\\n" "$FAKE_ROOT"\n' > "$work/fakeps/ps"; chmod +x "$work/fakeps/ps"
+# shellcheck disable=SC2064  # $KILL holds the loop text; expanding it at set time is intended, the trap runs that text
 out=$( trap "$KILL" EXIT; sh -c 'echo $PPID' >"$work/me"; me=$(cat "$work/me"); sleep 31 | cat >/dev/null & sleep 0.3
   FAKE_ROOT=$me PATH="$work/fakeps:$PATH" sh "$S" --transcript "$t" --check 1 --max-checks 3 --root "$me" 2>"$work/err" )
 want "raw newline in ps output: the real idle cat is listed" 'idle: .*[0-9] cat( |$)'
@@ -167,6 +185,7 @@ nowant "auto root: the wrapper shell and the script are not listed" 'stall-check
 
 # two instances under one root: neither lists the other
 t=$work/t12; echo hi > "$t"
+# shellcheck disable=SC2064  # $KILL holds the loop text; expanding it at set time is intended, the trap runs that text
 out=$( trap "$KILL" EXIT; sh -c 'echo $PPID' >"$work/me"; me=$(cat "$work/me"); sleep 31 | cat >/dev/null & sleep 0.3
   sh "$S" --transcript "$t" --check 1 --max-checks 3 --root "$me" >"$work/a.out" 2>&1 & a=$!
   sh "$S" --transcript "$t" --check 1 --max-checks 3 --root "$me" 2>"$work/err"; wait $a )
@@ -191,25 +210,31 @@ want "root process not found: check failed line" '^suspect: check failed: root p
 # T1b: --report, --next-report, --pid, signals, entry shortening, narrow watcher exclusion
 nreports() { printf '%s\n' "$out" | grep -c '^report:'; }
 t=$work/t20; echo hi > "$t"; f=$work/f20; echo a > "$f"
+# shellcheck disable=SC2064  # $KILL holds the loop text; expanding it at set time is intended, the trap runs that text
 out=$( trap "$KILL" EXIT; sh -c 'echo $PPID' >"$work/me"; me=$(cat "$work/me"); sleep 31 | cat >/dev/null & sleep 0.3
   sh "$S" --transcript "$t" --check 1 --report 2 --max-checks 4 --root "$me" --file "$f" --pattern 'sleep 3' 2>"$work/err" )
 want "report: line with its fields at the report interval" '^report: transcript=3 \(\+0 since last report\); child CPU \+0\.00s; files: .*/f20=2; pattern: found; idle: .*[0-9] cat( |$)'
 [ "$(nreports)" = 1 ] && ok "report: one report in 4 checks at report 2, check 1" || bad "report: expected 1 report (stdout: [$out])"
+# shellcheck disable=SC2064  # $KILL holds the loop text; expanding it at set time is intended, the trap runs that text
 out=$( trap "$KILL" EXIT; sh -c 'echo $PPID' >"$work/me"; me=$(cat "$work/me"); sleep 31 | cat >/dev/null & sleep 0.3
   sh "$S" --transcript "$t" --check 1 --report 2 --max-checks 4 --root "$me" 2>"$work/err" )
 want "report: no --file and no --pattern: files none, no pattern field" '^report: .*; files: none; idle: '
 nowant "report: no pattern field without --pattern" 'pattern:'
 t=$work/t21; echo hi > "$t"; grow "$t"
+# shellcheck disable=SC2064  # $KILL holds the loop text; expanding it at set time is intended, the trap runs that text
 out=$( trap "$KILL" EXIT; sh -c 'echo $PPID' >"$work/me"; me=$(cat "$work/me"); yes >/dev/null & sleep 0.3
   sh "$S" --transcript "$t" --check 1 --report 2 --max-checks 3 --root "$me" 2>"$work/err" ); stopgrow
 want "report: growth delta and child CPU gained" '^report: transcript=[0-9]+ \(\+[1-9][0-9]* since last report\); child CPU \+[1-9]\.[0-9]{2}s'
 t=$work/t20
+# shellcheck disable=SC2064  # $KILL holds the loop text; expanding it at set time is intended, the trap runs that text
 out=$( trap "$KILL" EXIT; sh -c 'echo $PPID' >"$work/me"; me=$(cat "$work/me"); sleep 31 | cat >/dev/null & sleep 0.3
   sh "$S" --transcript "$t" --check 2 --report 1 --max-checks 3 --root "$me" 2>"$work/err" )
 [ "$(nreports)" = 2 ] && ok "report: check 2 s > report 1 s: one report per check" || bad "report: expected 2 reports (stdout: [$out])"
+# shellcheck disable=SC2064  # $KILL holds the loop text; expanding it at set time is intended, the trap runs that text
 out=$( trap "$KILL" EXIT; sh -c 'echo $PPID' >"$work/me"; me=$(cat "$work/me"); sleep 31 | cat >/dev/null & sleep 0.3
   sh "$S" --transcript "$t" --check 1 --report 5 --next-report 2 --max-checks 4 --root "$me" 2>"$work/err" )
 [ "$(nreports)" = 1 ] && ok "--next-report 2 shifts the first report before --report 5" || bad "--next-report: expected 1 report (stdout: [$out])"
+# shellcheck disable=SC2064  # $KILL holds the loop text; expanding it at set time is intended, the trap runs that text
 out=$( trap "$KILL" EXIT; sh -c 'echo $PPID' >"$work/me"; me=$(cat "$work/me"); sleep 31 | cat >/dev/null & sleep 0.3
   sh "$S" --transcript "$t" --check 1 --max-checks 4 --root "$me" 2>"$work/err" )
 [ "$(nreports)" = 0 ] && ok "no --report: no report line" || bad "no --report: report printed (stdout: [$out])"
@@ -218,6 +243,7 @@ out=$( trap "$KILL" EXIT; sh -c 'echo $PPID' >"$work/me"; me=$(cat "$work/me"); 
 sh -c 'exit 0' & p=$!; wait $p
 runrc --transcript "$t" --check 1 --pid "$p" --root $$; rc=$?
 [ "$rc" = 0 ] && [ ! -s "$work/o" ] && ok "--pid of an ended process: exit 0, no output" || bad "--pid ended: rc=$rc output [$(cat "$work/o")]"
+# shellcheck disable=SC2064  # $KILL holds the loop text; expanding it at set time is intended, the trap runs that text
 out=$( trap "$KILL" EXIT; sh -c 'echo $PPID' >"$work/me"; me=$(cat "$work/me"); sleep 31 | cat >/dev/null & sleep 0.3
   sh "$S" --transcript "$t" --check 1 --max-checks 3 --root "$me" --pid "$me" 2>"$work/err" )
 want "--pid of a live process: checks go on" '^suspect: no growth'
@@ -235,29 +261,34 @@ for sig in TERM HUP; do
 done
 
 # idle entries: wrapper shortened to eval '<inner>', long entry cut to 120
+# shellcheck disable=SC2064  # $KILL holds the loop text; expanding it at set time is intended, the trap runs that text
 out=$( trap "$KILL" EXIT; sh -c 'echo $PPID' >"$work/me"; me=$(cat "$work/me"); sh -c "true && eval 'sleep 31 | cat' < /dev/null" >/dev/null 2>&1 & sleep 0.3
   sh "$S" --transcript "$t" --check 1 --max-checks 3 --root "$me" 2>"$work/err" )
 want "wrapper command shows as eval '<inner>'" "[0-9] eval 'sleep 31 \\| cat'( \\||\$)"
 nowant "wrapper prefix is dropped" 'true &&'
 long=$(head -c 190 /dev/zero | tr '\0' a)
+# shellcheck disable=SC2064  # $KILL holds the loop text; expanding it at set time is intended, the trap runs that text
 out=$( trap "$KILL" EXIT; sh -c 'echo $PPID' >"$work/me"; me=$(cat "$work/me"); sh -c 'sleep 31; true' "$long" >/dev/null 2>&1 & sleep 0.3
   sh "$S" --transcript "$t" --check 1 --max-checks 3 --root "$me" 2>"$work/err" )
 want "200-char command cut to 117 plus ..." '[0-9] sh -c sleep 31; true a{96}\.\.\.( \||$)'
 nowant "long command not shown beyond the cut" 'a{97}'
 
 # watcher exclusion is narrow: a helper whose argv merely holds a stall-check.sh path is still a child
+# shellcheck disable=SC2064  # $KILL holds the loop text; expanding it at set time is intended, the trap runs that text
 out=$( trap "$KILL" EXIT; sh -c 'echo $PPID' >"$work/me"; me=$(cat "$work/me"); sh -c 'while :; do :; done' x "$S" >/dev/null 2>&1 & sleep 0.3
   sh "$S" --transcript "$t" --check 1 --max-checks 3 --root "$me" 2>"$work/err" )
 [ -z "$out" ] && ok "helper with stall-check.sh as a later word: its CPU counts, no suspect" || bad "narrow exclusion: unexpected output [$out]"
 
 # watcher running inside the Monitor-style wrapper (second word is -c / source): not listed, via the eval '<inner>' text
 t=$work/t30; echo hi > "$t"
+# shellcheck disable=SC2064  # $KILL holds the loop text; expanding it at set time is intended, the trap runs that text
 out=$( trap "$KILL" EXIT; sh -c 'echo $PPID' >"$work/me"; me=$(cat "$work/me"); sleep 31 | cat >/dev/null & sleep 0.3
   sh -c "true && eval 'sh $S --transcript $t --check 1 --max-checks 3 --root $me' < /dev/null && true" >"$work/b.out" 2>&1 & b=$!
   sh "$S" --transcript "$t" --check 1 --max-checks 3 --root "$me" 2>"$work/err"; wait $b )
 want "wrapped sibling watcher: the idle cat is still listed" '^suspect: .*idle: .*[0-9] cat( |$)'
 nowant "wrapped sibling watcher: its wrapper is not listed" 'eval|stall-check'
 # sibling watcher started as `: > file; sh stall-check.sh ...` inside a wrapper: its wrapper is an ancestor of the instance, not listed
+# shellcheck disable=SC2064  # $KILL holds the loop text; expanding it at set time is intended, the trap runs that text
 out=$( trap "$KILL" EXIT; sh -c 'echo $PPID' >"$work/me"; me=$(cat "$work/me"); sleep 31 | cat >/dev/null & sleep 0.3
   sh -c ": > $work/f31; sh $S --transcript $t --check 1 --max-checks 3 --root $me; true" >"$work/b.out" 2>&1 & b=$!
   sh "$S" --transcript "$t" --check 1 --max-checks 3 --root "$me" 2>"$work/err"; wait $b )

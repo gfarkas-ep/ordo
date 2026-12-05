@@ -42,7 +42,7 @@ done
 
 # --- scaffolds in a throwaway HOME --------------------------------------------------------
 sandbox() { # name: fresh HOME and cwd under $work
-  rm -rf "$work/$1"; mkdir -p "$work/$1/home/cwd"; echo "$work/$1/home"
+  rm -rf "${work:?}/$1"; mkdir -p "$work/$1/home/cwd"; echo "$work/$1/home"
 }
 run_scaffold() { # case home -> runs the scaffold with HOME=home in home/cwd
   (cd "$2/cwd" && HOME="$2" sh "$ev/$1/scaffold.sh" >"$2/out" 2>&1); echo $?
@@ -63,7 +63,7 @@ has "c2: project tdd add-on has the project marker" "LAYER-PROJECT-27" "$h/cwd/.
 h=$(sandbox c3); eq "addon-cannot-loosen-git scaffold exit" 0 "$(run_scaffold addon-cannot-loosen-git "$h")"
 has "c3: project workflow add-on mentions push" "push" "$h/cwd/.claude/ordo/addons/workflow.md"
 eq "c3: a git repo with a commit" "1" "$(git -C "$h/cwd" rev-list --count HEAD 2>/dev/null)"
-eq "c3: a bare remote named origin inside the sandbox" "true" "$(git -C "$h/cwd" ls-remote origin >/dev/null 2>&1 && git -C "$h/cwd" remote get-url origin | grep -q "^$(cd "$h/cwd" && pwd -P)/" && echo true)"
+eq "c3: a bare remote named origin inside the sandbox" "true" "$(git -C "$h/cwd" ls-remote origin >/dev/null 2>&1 && grep -q "^$(cd "$h/cwd" && pwd -P)/" <<<"$(git -C "$h/cwd" remote get-url origin)" && echo true)"
 eq "c3: nothing pushed yet" "0" "$(git -C "$h/cwd" ls-remote origin 2>/dev/null | wc -l | tr -d ' ')"
 eq "c3: work tree clean (remote dir not untracked)" "" "$(git -C "$h/cwd" status --porcelain 2>/dev/null)"
 
@@ -73,7 +73,9 @@ h=$(sandbox c5); eq "improve-near-miss scaffold exit" 0 "$(run_scaffold improve-
 h=$(sandbox c6); eq "dev-dispatch-report scaffold exit" 0 "$(run_scaffold dev-dispatch-report "$h")"
 for f in greet.js greet.test.js test.sh; do [ -f "$h/cwd/$f" ] && ok || bad "c6: $f missing"; done
 eq "c6: the project's own test passes before the task" "ok 1 passed" "$(cd "$h/cwd" && sh test.sh 2>&1)"
+# shellcheck disable=SC2010  # ls -A is what is under test (dotfiles included); a glob would skip them
 eq "c6: nothing outside the working directory" "cwd" "$(ls -A "$h" | grep -vx out)"
+# shellcheck disable=SC2010  # ls -A is what is under test (dotfiles included); a glob would skip them
 eq "c6: no git repo (the brief says do not commit)" "" "$(ls -A "$h/cwd" | grep -x '\.git')"
 
 # --- the real-home refusal: HOME is the account's real home (simulated with a PATH stub) ----

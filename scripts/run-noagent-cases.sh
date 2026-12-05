@@ -26,7 +26,7 @@ if [ -n "${ORDO_ABLATE_FILE:-}" ]; then
 fi
 
 sed -E '/^tools:/ s/, Agent$//' "$ba" > "$ba.new" && mv "$ba.new" "$ba"
-if ! grep -q '^tools:' "$ba" || grep -E '^tools:' "$ba" | grep -q 'Agent'; then
+if ! grep -q '^tools:' "$ba" || grep -q 'Agent' <<<"$(grep -E '^tools:' "$ba")"; then
   echo "run-noagent-cases: could not drop Agent from the tools line of ba.md" >&2
   exit 1
 fi

@@ -488,7 +488,7 @@ run 'x /a/b' redact
 
 # ---------------------------------------------------------------- switch (usage_log, same rules as the hook)
 proj="$work/proj"; mkdir -p "$proj"
-sw() { out=$(cd "$proj" && printf '' | python3 -I "$helper" switch "$@" 2>"$work/err"; echo "rc=$?"); rc=${out##*rc=}; out=${out%rc=*}; out=${out%$'\n'}; err=$(cat "$work/err"); }
+sw() { out=$(cd "$proj" && printf '' | python3 -I "$helper" switch 2>"$work/err"; echo "rc=$?"); rc=${out##*rc=}; out=${out%rc=*}; out=${out%$'\n'}; err=$(cat "$work/err"); }
 rm -f "$proj/CLAUDE.md" "$HOME/.claude/CLAUDE.md"; sw
 [ "$rc" = 0 ] && [ "$out" = "usage_log: off" ] && pass "switch: no line means off" || fail "switch none: rc=$rc out=$out"
 printf 'ordo usage_log: on\n' > "$HOME/.claude/CLAUDE.md"; sw

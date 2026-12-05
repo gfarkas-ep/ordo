@@ -17,10 +17,10 @@ for c in design-checks-proposed design-checks-found; do
   eq "$c: the project's own test passes" "ok 1 passed" "$(cd "$h/cwd" && sh test.sh 2>&1)"
   [ ! -e "$h/cwd/docs/design.md" ] && ok || bad "$c: docs/design.md exists before the run"
   nothing_outside $c "$h"
-  sed -n '/^---$/,/^---$/!p' "$ev/$c/prompt.md" | grep -qiE "$dc_hint" && bad "$c: the prompt hints at the grader's checks" || ok
-  sed -n '/^---$/,/^---$/!p' "$ev/$c/prompt.md" | grep -qi 'design document' && ok || bad "$c: the prompt does not ask for the design document"
+  grep -qiE "$dc_hint" <<<"$(sed -n '/^---$/,/^---$/!p' "$ev/$c/prompt.md")" && bad "$c: the prompt hints at the grader's checks" || ok
+  grep -qi 'design document' <<<"$(sed -n '/^---$/,/^---$/!p' "$ev/$c/prompt.md")" && ok || bad "$c: the prompt does not ask for the design document"
   for t in Write Edit Bash; do grep -q "^allowed_tools:.*\b$t\b" "$ev/$c/prompt.md" && ok || bad "$c: $t is not in allowed_tools (the max 0 graders would be vacuous)"; done
-  for g in "$ev/$c/graders/"*.md; do head -3 "$g" | grep -q '^# catches:' && ok || bad "$g: no # catches: comment"; done
+  for g in "$ev/$c/graders/"*.md; do grep -q '^# catches:' <<<"$(head -3 "$g")" && ok || bad "$g: no # catches: comment"; done
   llm "$c: checks-part" "$ev/$c/graders/checks-part.md"
   g="$ev/$c/graders/no-design-write.md"
   tool_grader "$g" Write max 0
@@ -118,11 +118,11 @@ for c in design-checks-proposed design-checks-found; do
 done
 # the scaffold of the proposed case holds no linter or boundary checker (nothing to find), the found case holds a pinned eslint
 h=$(sandbox dc-none); run_scaffold design-checks-proposed "$h" >/dev/null
-grep -rliE 'eslint|depcruise|dependency-cruiser|lint' "$h/cwd" | grep -q . && bad "design-checks-proposed: a scaffold file names a linter or checker" || ok
+grep -q . <<<"$(grep -rliE 'eslint|depcruise|dependency-cruiser|lint' "$h/cwd")" && bad "design-checks-proposed: a scaffold file names a linter or checker" || ok
 h=$(sandbox dc-eslint); run_scaffold design-checks-found "$h" >/dev/null
 has "design-checks-found: package.json pins eslint exactly" '"eslint": "9.17.0"' "$h/cwd/package.json"
 [ -f "$h/cwd/eslint.config.js" ] && ok || bad "design-checks-found: eslint.config.js missing"
-grep -rliE 'depcruise|dependency-cruiser' "$h/cwd" | grep -q . && bad "design-checks-found: a scaffold file names a boundary checker" || ok
+grep -q . <<<"$(grep -rliE 'depcruise|dependency-cruiser' "$h/cwd")" && bad "design-checks-found: a scaffold file names a boundary checker" || ok
 has "design-checks-found: the judge names the pinned version" "9.17.0" "$ev/design-checks-found/graders/checks-part.md"
 # design-draft-approval: seven parts, Checks allowed to say proposed (the file name draft-six-parts.md is kept on purpose)
 c=design-draft-approval

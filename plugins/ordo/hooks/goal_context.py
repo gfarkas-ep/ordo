@@ -50,7 +50,7 @@ def project_dir():
 
 def goal_section(text):
     lines = text.replace("\r\n", "\n").split("\n")
-    start = next((i for i, l in enumerate(lines) if l.rstrip(" ") == "## Current goal"), None)
+    start = next((i for i, ln in enumerate(lines) if ln.rstrip(" ") == "## Current goal"), None)
     if start is None:
         return []
     section = []

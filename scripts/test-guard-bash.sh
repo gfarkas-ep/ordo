@@ -131,7 +131,7 @@ sample deny rebase "bash -c \"sh -c 'git rebase main'\""
 # 3 nested -c levels are parsed as argv
 sample deny rebase "bash -c \"sh -c 'zsh -c \\\"git rebase main\\\"'\""
 # deeper than 3 levels: the innermost string gets the raw regex scan (documented in guard_bash.py): still denied, benign still allowed
-deep() { local c=$1 i; for i in 1 2 3 4 5 6; do c="bash -c '${c//\'/\'\\\'\'}'"; done; printf '%s' "$c"; }
+deep() { local c=$1; for _ in 1 2 3 4 5 6; do c="bash -c '${c//\'/\'\\\'\'}'"; done; printf '%s' "$c"; }
 sample deny rebase "$(deep 'git rebase main')"
 sample allow - "$(deep 'git status')"
 # --- shlex failure: raw regex scan (AC9) ------------------------------------
@@ -265,7 +265,7 @@ gcheck() { # <label> <want> <payload-file>
   fail "$label: want deny(rebase), got stdout [${out:-<empty>}] stderr [${err:-}]"; return 1
 }
 gcase() {
-  local label=$1 want=$2 proj=$3 glob=$4 mode=${5:-path} dir cwdval
+  local label=$1 want=$2 proj=$3 glob=$4 mode=${5:-path} dir
   gdir=$((gdir + 1)); total=$((total + 1))
   dir="$work/proj.$gdir"; mkdir -p "$dir" "$fakehome/.claude"
   put_claude "$dir/CLAUDE.md" "$proj"; put_claude "$gglobal" "$glob"

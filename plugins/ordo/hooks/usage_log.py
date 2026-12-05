@@ -37,9 +37,6 @@ directory created mode 700 and opened without following a symlink.
 
 Standard library only; no network, no spawned processes.
 """
-import sys
-sys.dont_write_bytecode = True  # importing guard_bash and goal_context must not write a .pyc
-
 import fcntl
 import hashlib
 import json
@@ -47,8 +44,11 @@ import os
 import re
 import shlex
 import stat
+import sys
 import tempfile
 import time
+
+sys.dont_write_bytecode = True  # importing guard_bash and goal_context must not write a .pyc
 
 EVENTS = ("SessionStart", "SessionEnd", "PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest",
           "PermissionDenied", "SubagentStart", "SubagentStop")

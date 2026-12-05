@@ -191,7 +191,10 @@ eq "planted PID-named temp links: write ok, target untouched" "0|base" "$rc|$(ca
 rm -rf "$p/.claude"
 # ~/.claude itself a symlink into the plugin: the physical path is checked, before and after mkdir
 rm -rf "$h/.claude"; ln -s "$plug/agents" "$h/.claude"
-W "$h/.claude" dev "$c"; refuse "~/.claude symlinked into the plugin" "plugin"
+W "$h/.claude" dev "$c"
+# shellcheck disable=SC2088  # the tilde is literal label text, not a path to expand
+refuse "~/.claude symlinked into the plugin" "plugin"
+# shellcheck disable=SC2088  # the tilde is literal label text, not a path to expand
 eq "~/.claude symlinked into the plugin: plugin untouched" "dev.md" "$(ls "$plug/agents")"
 rm "$h/.claude"
 S=$SAVE_S
@@ -255,6 +258,7 @@ eq "restore of a 'no previous add-on' entry: exit 0" 0 "$rc"
 [ ! -e "$h/.claude/ordo/addons/tdd.md" ] && ok "that version is 'no add-on': the file is removed" || bad "add-on file still there"
 eq "the removed add-on was saved to history first" "- one" "$(sed '1,/^-->$/d' "$h/.claude/ordo/addons/history/tdd-20260101-130000-02.md")"
 run restore --root "$h/.claude" --name tdd --version tdd-20260101-100000.md --project-dir "$p"
+# shellcheck disable=SC2010  # counts exact-name matches in the listing; a glob would not count a missing file as 0 the same way
 eq "restore of a 'no previous add-on' entry with no add-on present: exit 0, still no file" "0|" "$rc|$(ls "$h/.claude/ordo/addons" | grep -c '^tdd.md$' | sed 's/^0$//')"
 run restore --root "$h/.claude" --name tdd --version tdd-20260101-110000.md --project-dir "$p"
 eq "restore after removal brings the version back" "- one" "$(cat "$h/.claude/ordo/addons/tdd.md")"
@@ -566,7 +570,7 @@ fi
 # ---- the tag-to-grant table equals the one in scripts/run-eval-suite.sh (red when either drifts) ----
 newenv; IMP=$h/.claude/ordo/improve
 nb=0
-while IFS='|' read -r bname btag bflags; do
+while IFS='|' read -r _ btag bflags; do
   bg=$(printf '%s' "$bflags" | grep -o -- '--allow-tools [A-Za-z]*' | sed 's/^--allow-tools //')
   bga=; for _x in $bg; do bga="$bga --allow-tools $_x"; done
   mkdir -p "$mp/evals/tag-$btag"; printf -- '---\nname: tag-%s\ntags: [%s]\n---\n\nx\n' "$btag" "$btag" > "$mp/evals/tag-$btag/prompt.md"

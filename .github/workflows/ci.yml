@@ -23,6 +23,13 @@ jobs:
               python3 -m pip install --user --break-system-packages pyyaml
             fi
           fi
+      - name: Install shellcheck 0.12.0 and uv
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.linux.x86_64.tar.xz | tar -xJ -C "$RUNNER_TEMP"
+          cp "$RUNNER_TEMP/shellcheck-v0.12.0/shellcheck" "$HOME/.local/bin/shellcheck"
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Run every test script
         shell: bash
         run: |
@@ -41,3 +48,9 @@ jobs:
           done
           exit "$status"
           # END ci-test-step
+      - name: Lint shell and Python files
+        shell: bash
+        run: |
+          # BEGIN ci-lint-step
+          bash scripts/lint.sh
+          # END ci-lint-step

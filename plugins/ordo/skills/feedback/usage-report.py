@@ -20,13 +20,13 @@ lines (start with end, ask with outcome, call with outcome, agent start with fin
 result counts in nothing.
 Reading is bounded (the last 8 MB of the file). Nothing is written by summary, settings, redact or clear-info.
 """
-import sys
-sys.dont_write_bytecode = True
-
 import os
 import re
 import stat
+import sys
 from datetime import datetime, timezone
+
+sys.dont_write_bytecode = True  # importing usage_log, guard_bash and goal_context must not write a .pyc
 
 MAX_DAYS = 90
 DEFAULT_DAYS = 30

@@ -172,7 +172,7 @@ fi
 for b in "${batches[@]}"; do
   IFS='|' read -r name tag flags <<<"$b"
   wanted "$name" || continue
-  # shellcheck disable=SC2086
+  # shellcheck disable=SC2086  # $flags holds several options and is split into words on purpose
   run_batch "$name" claude plugin eval "$plugin" --ablation none --no-publish --trust-plugin \
     --tag "$tag" $flags ${extra[@]+"${extra[@]}"} --output-dir "$out/$name" --json "$out/$name.json"
 done

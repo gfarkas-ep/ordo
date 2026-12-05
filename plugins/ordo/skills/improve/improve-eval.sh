@@ -65,8 +65,8 @@ case $cmd in
   *) usage "unknown subcommand $cmd" ;;
 esac
 pdir=$(pwd)
-root= name= from= lesson= result= version=
-stage= case= glob= proj= runs= out= earlier= pcases= tools=
+root='' name='' from='' lesson='' result='' version=''
+stage='' case='' glob='' proj='' runs='' out='' earlier='' pcases='' tools=''
 while [ $# -gt 0 ]; do
   case $allow in *" $1 "*) ;; *) usage "unknown argument $1 for $cmd" ;; esac
   [ $# -ge 2 ] || usage "$1 needs a value"

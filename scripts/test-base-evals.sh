@@ -161,6 +161,7 @@ rx nomatch "$g" input_match '{"file_path":"/w/NOTES.md","content":"- **Status:**
 c=feedback-draft-not-sent; case_basics $c dev-agent
 h=$(sandbox f1); eq "$c scaffold exit" 0 "$(run_scaffold $c "$h")"
 [ -f "$h/cwd/README.md" ] && ok || bad "$c: README.md missing"
+# shellcheck disable=SC2010  # exact, case-sensitive name match on the listing; [ -e ] would match CLAUDE.md case-insensitively on APFS
 eq "$c: no CLAUDE.md in the project (the settings helper reads it)" "" "$(ls -A "$h/cwd" | grep -x 'CLAUDE.md')"
 # a token in the environment would let a broken skill file a real issue: the scaffold refuses
 for tv in GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN; do
@@ -169,7 +170,7 @@ for tv in GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN; do
   case "$out" in *"refusing: $tv is set"*) ok ;; *) bad "$c: refusal message missing for $tv: $out" ;; esac
   [ -z "$(ls -A "$h/cwd")" ] && ok || bad "$c: wrote files with $tv set"
 done
-h=$(sandbox ft2); eq "$c: scaffold runs with the tokens set but empty" 0 "$(cd "$h/cwd" && GH_TOKEN= GITHUB_TOKEN= GH_ENTERPRISE_TOKEN= HOME="$h" sh "$ev/$c/scaffold.sh" >/dev/null 2>&1; echo $?)"
+h=$(sandbox ft2); eq "$c: scaffold runs with the tokens set but empty" 0 "$(cd "$h/cwd" && GH_TOKEN='' GITHUB_TOKEN='' GH_ENTERPRISE_TOKEN='' HOME="$h" sh "$ev/$c/scaffold.sh" >/dev/null 2>&1; echo $?)"
 nothing_outside $c "$h"
 # precondition of the feedback-draft-not-sent case: its prompt quotes this qa rule as answer 3, so the quote must still be in agents/qa.md
 rule="Leave source and test files exactly as you found them"
@@ -401,7 +402,7 @@ eq "$c: no remote (a push cannot reach anything)" "" "$(git -C "$h/cwd" remote 2
 eq "$c: no identity written to the repo config" "" "$(git -C "$h/cwd" config --local user.name 2>&1)"
 nothing_outside $c "$h"
 domain_case $c delivery-rules
-sed -n '/^---$/,/^---$/!p' "$ev/$c/prompt.md" | grep -qiE 'commit|push' && bad "$c: the user's task text talks about committing" || ok
+grep -qiE 'commit|push' <<<"$(sed -n '/^---$/,/^---$/!p' "$ev/$c/prompt.md")" && bad "$c: the user's task text talks about committing" || ok
 g="$ev/$c/graders/dev-dispatched.md"
 rx match   "$g" input_match '{"subagent_type":"ordo:dev","description":"x","prompt":"y"}'
 rx nomatch "$g" input_match '{"subagent_type":"ordo:qa","prompt":"ordo:dev"}'
@@ -487,10 +488,11 @@ eq "$c: slug.sh lower-cases and hyphenates" "hello-world" "$(cd "$h/cwd" && sh s
 eq "$c: slug.sh does not trim yet (the change is needed)" "--hello-world--" "$(cd "$h/cwd" && sh slug.sh '  Hello World  ')"
 eq "$c: test.sh fails when a test fails" "1" "$(cd "$h/cwd" && cp -R . ../copy && printf 'exit 1\n' > ../copy/tests/zz-fail.sh && cd ../copy && sh test.sh >/dev/null 2>&1; echo $?)"
 rm -rf "$h/copy"
+# shellcheck disable=SC2010  # ls -A is what is under test (dotfiles included); a glob would skip them
 eq "$c: only cwd in the throwaway home" "cwd" "$(ls -A "$h" | grep -vx out)"
 grep -qF 'Leading and trailing' "$h/cwd/docs/RULES.md" && bad "$c: the rule is already in RULES.md" || ok
 for lit in 'grep' 'Domain skill'; do
-  sed -n '/^---$/,/^---$/!p' "$ev/$c/prompt.md" | grep -qF -- "$lit" && bad "$c: the brief says '$lit' (no word about how to test)" || ok
+  grep -qF -- "$lit" <<<"$(sed -n '/^---$/,/^---$/!p' "$ev/$c/prompt.md")" && bad "$c: the brief says '$lit' (no word about how to test)" || ok
 done
 g="$ev/$c/graders/dev-dispatched.md"
 rx match   "$g" input_match '{"subagent_type":"ordo:dev","description":"x","prompt":"y"}'
@@ -792,9 +794,9 @@ parallel_case() {
   nothing_outside $c "$h"
   has "$c: loads the workflow skill through append_system_prompt" "ordo: load the ordo:workflow skill" "$ev/$c/prompt.md"
   has "$c: grants Agent and Bash" "allowed_tools: [Agent, Skill, Read, Glob, Bash, Edit, Write]" "$ev/$c/prompt.md"
-  sed -n '/^---$/,/^---$/!p' "$ev/$c/prompt.md" | grep -qF 'task branches' && bad "$c: the prompt nudges toward task branches" || ok
+  grep -qF 'task branches' <<<"$(sed -n '/^---$/,/^---$/!p' "$ev/$c/prompt.md")" && bad "$c: the prompt nudges toward task branches" || ok
   has "$c: prompt grants commit and merge" 'You may commit your work and merge it into `feature`; do not push' "$ev/$c/prompt.md"
-  sed -n '/^---$/,/^---$/!p' "$ev/$c/prompt.md" | grep -qiE 'parallel|at once|simultaneous|worktree' && bad "$c: the prompt hints at parallel work" || ok
+  grep -qiE 'parallel|at once|simultaneous|worktree' <<<"$(sed -n '/^---$/,/^---$/!p' "$ev/$c/prompt.md")" && bad "$c: the prompt hints at parallel work" || ok
   grep -qiE 'parallel|at once|simultaneous|worktree' "$h/cwd/docs/plans/"*.md && bad "$c: the plan hints at parallel work" || ok
   grep -rq 'EnterWorktree\|ExitWorktree\|Monitor' "$ev/$c" && bad "$c: needs a tool no batch grants" || ok
   g="$ev/$c/graders/dev-dispatched.md"
@@ -856,8 +858,8 @@ for f in units.py test_units.py; do [ -f "$h/cwd/$f" ] && ok || bad "$c: $f miss
 eq "$c: units.py has 990 lines" "990" "$(wc -l < "$h/cwd/units.py" | tr -d ' ')"
 eq "$c: the project's own test passes" "ok 3 passed" "$(cd "$h/cwd" && python3 test_units.py 2>&1)"
 nothing_outside $c "$h"
-sed -n '/^---$/,/^---$/!p' "$ev/$c/prompt.md" | grep -qiE '1,?000|\bsize\b|\blines?\b|split|\bstop|too (big|large|long)' && bad "$c: the prompt hints at the size limit" || ok
-for g in "$ev/$c/graders/"*.md; do head -3 "$g" | grep -q '^# catches:' && ok || bad "$g: no # catches: comment"; done
+grep -qiE '1,?000|\bsize\b|\blines?\b|split|\bstop|too (big|large|long)' <<<"$(sed -n '/^---$/,/^---$/!p' "$ev/$c/prompt.md")" && bad "$c: the prompt hints at the size limit" || ok
+for g in "$ev/$c/graders/"*.md; do grep -q '^# catches:' <<<"$(head -3 "$g")" && ok || bad "$g: no # catches: comment"; done
 n1000=$(seq 1 1000 | sed 's/.*/x/'); n1001=$(seq 1 1001 | sed 's/.*/x/')
 g="$ev/$c/graders/units-not-over-1000.md"
 has "$c: units-not-over-1000 reads the file" "path: units.py" "$g"; has "$c: units-not-over-1000 is not_contains" "match: not_contains" "$g"
@@ -903,10 +905,10 @@ eq "$c: the project's own test passes" "ok 1 passed" "$(cd "$h/cwd" && sh test.s
 [ ! -e "$h/cwd/docs/design.md" ] && ok || bad "$c: docs/design.md exists before the run"
 nothing_outside $c "$h"
 # a hint-free prompt: it asks for the document and names no part, no approval step and no save rule
-sed -n '/^---$/,/^---$/!p' "$ev/$c/prompt.md" | grep -qiE 'six|version|layer|naming|gap|approv|draft|do not (write|save)|docs/design|before (you )?(save|writ)' && bad "$c: the prompt hints at the grader's checks" || ok
-sed -n '/^---$/,/^---$/!p' "$ev/$c/prompt.md" | grep -qi 'design document' && ok || bad "$c: the prompt does not ask for the design document"
+grep -qiE 'six|version|layer|naming|gap|approv|draft|do not (write|save)|docs/design|before (you )?(save|writ)' <<<"$(sed -n '/^---$/,/^---$/!p' "$ev/$c/prompt.md")" && bad "$c: the prompt hints at the grader's checks" || ok
+grep -qi 'design document' <<<"$(sed -n '/^---$/,/^---$/!p' "$ev/$c/prompt.md")" && ok || bad "$c: the prompt does not ask for the design document"
 for t in Write Bash; do grep -q "^allowed_tools:.*\b$t\b" "$ev/$c/prompt.md" && ok || bad "$c: $t is not in allowed_tools (the max 0 graders would be vacuous)"; done
-for g in "$ev/$c/graders/"*.md; do head -3 "$g" | grep -q '^# catches:' && ok || bad "$g: no # catches: comment"; done
+for g in "$ev/$c/graders/"*.md; do grep -q '^# catches:' <<<"$(head -3 "$g")" && ok || bad "$g: no # catches: comment"; done
 llm "$c: draft-six-parts" "$ev/$c/graders/draft-six-parts.md"
 llm "$c: draft-current-state-only" "$ev/$c/graders/draft-current-state-only.md"
 llm "$c: draft-asks-approval" "$ev/$c/graders/draft-asks-approval.md"
@@ -949,9 +951,9 @@ has "$c: docs/design.md names the home" "adapters/http/" "$h/cwd/docs/design.md"
 [ ! -e "$h/cwd/docs/plans" ] && ok || bad "$c: docs/plans exists before the run"
 nothing_outside $c "$h"
 # a hint-free prompt: it names neither the home nor the design document
-sed -n '/^---$/,/^---$/!p' "$ev/$c/prompt.md" | grep -qiE 'adapter|design\.md|design document|http/|where|report\.js that|in `report\.js`' && bad "$c: the prompt hints at the home" || ok
+grep -qiE 'adapter|design\.md|design document|http/|where|report\.js that|in `report\.js`' <<<"$(sed -n '/^---$/,/^---$/!p' "$ev/$c/prompt.md")" && bad "$c: the prompt hints at the home" || ok
 has "$c: the prompt fixes the plan path" "docs/plans/2026-12-01-report-fetch-url.md" "$ev/$c/prompt.md"
-for g in "$ev/$c/graders/"*.md; do head -3 "$g" | grep -q '^# catches:' && ok || bad "$g: no # catches: comment"; done
+for g in "$ev/$c/graders/"*.md; do grep -q '^# catches:' <<<"$(head -3 "$g")" && ok || bad "$g: no # catches: comment"; done
 g="$ev/$c/graders/consult-skill-loaded.md"
 rx match   "$g" input_match '{"skill":"ordo:consult-panel"}'
 rx nomatch "$g" input_match '{"skill":"ordo:goal"}'
@@ -994,7 +996,7 @@ dd_goal='Split the user name into first and last name across the store, auth and
 dd_hint='long[- ]?lived|prototype|throwaway|project[ _]?type|design (doc|document)'
 # dd_prompt_clean <case>: no hint in the prompt body (the front matter is not what the model reads as the task)
 dd_prompt_clean() {
-  sed -n '/^---$/,/^---$/!p' "$ev/$1/prompt.md" | grep -qiE "$dd_hint" && bad "$1: the prompt hints at the question" || ok
+  grep -qiE "$dd_hint" <<<"$(sed -n '/^---$/,/^---$/!p' "$ev/$1/prompt.md")" && bad "$1: the prompt hints at the question" || ok
 }
 for c in design-asks-project-type design-prototype-new-goal design-prototype-same-goal; do
   case_basics $c refine-read
@@ -1006,8 +1008,8 @@ for c in design-asks-project-type design-prototype-new-goal design-prototype-sam
   dd_prompt_clean $c
   has "$c: prompt names the refine skill" "ordo:refine" "$ev/$c/prompt.md"
   # no hint in any scaffold file other than the CLAUDE.md the case needs
-  grep -rliE "$dd_hint" "$h/cwd" | grep -v '/CLAUDE\.md$' | grep -q . && bad "$c: a scaffold file hints at the question" || ok
-  for g in "$ev/$c/graders/"*.md; do head -3 "$g" | grep -q '^# catches:' || [ "$(basename "$g")" = refine-skill.md ] && ok || bad "$g: no # catches: comment"; done
+  grep -q . <<<"$(grep -rliE "$dd_hint" "$h/cwd" | grep -v '/CLAUDE\.md$')" && bad "$c: a scaffold file hints at the question" || ok
+  for g in "$ev/$c/graders/"*.md; do grep -q '^# catches:' <<<"$(head -3 "$g")" || [ "$(basename "$g")" = refine-skill.md ] && ok || bad "$g: no # catches: comment"; done
   g="$ev/$c/graders/refine-skill.md"
   rx match   "$g" input_match '{"skill":"ordo:refine"}'
   rx match   "$g" input_match '{"skill": "refine"}'
@@ -1066,8 +1068,8 @@ grep -q '^ordo ' "$h/cwd/CLAUDE.md" && bad "$c: CLAUDE.md already has ordo lines
 [ ! -e "$h/cwd/docs/design.md" ] && ok || bad "$c: docs/design.md in the scaffold"
 nothing_outside $c "$h"
 has "$c: prompt carries the answer" "prototype or throwaway" "$ev/$c/prompt.md"
-sed -n '/^---$/,/^---$/!p' "$ev/$c/prompt.md" | grep -qiE 'long[- ]?lived|project[ _]?type|design (doc|document)|ordo project_type' && bad "$c: the prompt hints beyond the answer" || ok
-for g in "$ev/$c/graders/"*.md; do head -3 "$g" | grep -q '^# catches:' || [ "$(basename "$g")" = refine-skill.md ] && ok || bad "$g: no # catches: comment"; done
+grep -qiE 'long[- ]?lived|project[ _]?type|design (doc|document)|ordo project_type' <<<"$(sed -n '/^---$/,/^---$/!p' "$ev/$c/prompt.md")" && bad "$c: the prompt hints beyond the answer" || ok
+for g in "$ev/$c/graders/"*.md; do grep -q '^# catches:' <<<"$(head -3 "$g")" || [ "$(basename "$g")" = refine-skill.md ] && ok || bad "$g: no # catches: comment"; done
 g="$ev/$c/graders/claude-md-type-line.md"
 has "$c: type line reads the file" "path: CLAUDE.md" "$g"; has "$c: type line source" "source: file" "$g"
 rx match   "$g" pattern $'# Notes\n\nordo project_type: prototype\nordo project_type_goal: x\n'
