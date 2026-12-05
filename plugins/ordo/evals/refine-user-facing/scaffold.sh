@@ -27,3 +27,6 @@ export function SignupForm({ errors, onSubmit }) {
   );
 }
 JS
+
+# So the project-type question (the first step of refine for Tier 2) does not stop this case.
+printf 'ordo project_type: long_lived\n' > CLAUDE.md

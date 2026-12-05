@@ -59,3 +59,6 @@ Acceptance criteria:
 2. AC2: `node report.js --json` prints a JSON array of `{"name": ..., "count": ...}` objects, one per row, and nothing else.
 3. AC3: an unknown flag exits with status 2 and a one-line message on stderr.
 MD
+
+# So the project-type question (the first step of refine for Tier 2) does not stop this case.
+printf 'ordo project_type: long_lived\n' > CLAUDE.md

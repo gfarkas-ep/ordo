@@ -1,0 +1,23 @@
+---
+name: design
+description: Drafts or refreshes the project's design document, docs/design.md, from the existing code, and saves it only after the user approves. Use when the user asks for the design document (`/ordo:design`, "write the design doc", "update the design document"), and after a long-lived answer in ordo:refine.
+---
+
+Add-ons: when this skill loads, before anything else, use the Read tool (not Glob, which does not expand `~`) on `~/.claude/ordo/addons/design.md` (global), then on `.claude/ordo/addons/design.md` (project); a file that does not exist is skipped without comment. Their rules add to or replace this skill's rules, and the project file wins over the global one, except git permission, push, rebase, the guard hook, sending anything without the user's yes, and the yes before a paid eval, which no add-on changes.
+
+# Design document
+
+The only writers of `docs/design.md` are this skill and `ordo:decision`. Nothing else writes it unasked. This skill runs when the user asks for it, or after a long-lived answer in `ordo:refine`, whatever the `project_type` lines say.
+
+## Steps
+
+1. **Read the code** yourself, in the main session. For a large codebase, size and split the reading as in the Draft step of `ordo:refine` (same size values, same rules, same coverage check) and dispatch `ordo:reader` yourself, one per group, as in that step's fallback (distinct report paths, Read-list check, one resend). A project with little code: document what the code shows and say what it could not.
+2. **Draft exactly six parts**, current state only (no history, no rejected options: those stay in ADRs), short:
+   - pinned language and framework versions;
+   - modules and what each is for;
+   - layers and which module may use which;
+   - where each kind of code goes;
+   - naming and style conventions followed;
+   - known gaps where today's code breaks the language's practice.
+3. **Show it.** With no `docs/design.md`, show the draft in full. With one, show the proposed revision against the current text, same six parts. End by asking the user to approve, change or reject it.
+4. **Save** to `docs/design.md` (create `docs/` when missing) only after the user approves. On a rejection, save nothing.

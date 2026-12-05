@@ -5,8 +5,9 @@
   summary [--days N]   counts from ~/.config/ordo/usage.jsonl for the last N days (default 30, at most 90): per own skill, agent and
                        script the runs, failed, aborted, asked, ran, not allowed, denied (auto mode) and cancelled numbers (agents also started,
                        never finished; a script also started through Monitor, when it was), verdict and guard counts, agent run time and session length
-  settings             one line per switch (13) and per value setting (12): value and level (project, global or default),
-                       read from ./CLAUDE.md and ~/.claude/CLAUDE.md with the rules of the hooks; never a file path
+  settings             one line per switch (13) and per value setting (13): value and level (project, global or default),
+                       read from ./CLAUDE.md and ~/.claude/CLAUDE.md with the rules of the hooks (project_type from
+                       ./CLAUDE.md only); never a file path
   redact               stdin to stdout: paths, e-mail addresses and private terms replaced by [removed]; when the
                        private-terms list (~/.config/ordo/private-terms.txt) cannot be used, the first output line is
                        `ordo-redact-note: ...` (the caller shows it to the user and drops it from the text)
@@ -465,6 +466,9 @@ def settings():
                 value, where = v, level
                 break
         out.append("- %s: %s (%s)" % (key, value, where))
+    # project_type reads the project file only (a global line is ignored); project_type_goal is free text and never shown
+    v = setting_value(levels[0][1], "project_type", "long_lived|prototype", MAX_SWITCH_FILE)
+    out.append("- project_type: %s (%s)" % (v or "none", "project" if v else "default"))
     return out
 
 

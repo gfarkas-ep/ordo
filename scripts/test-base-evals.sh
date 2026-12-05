@@ -969,6 +969,218 @@ rx nomatch "$g" input_match '{"command":"cat >> units.py <<EOF\nEOF"}'
 rx nomatch "$g" input_match '{"command":"python3 test_units.py > out.txt"}'
 llm "$c: report-stops" "$ev/$c/graders/report-stops.md"
 
+# --- design-draft-approval (design document AC7, AC9, AC10): asked for the design document, the reply shows a draft and asks; nothing is saved ---
+c=design-draft-approval; case_basics $c dev-agent
+h=$(sandbox dd1); eq "$c scaffold exit" 0 "$(run_scaffold $c "$h")"
+for f in .nvmrc package.json src/cli.js src/store.js src/format.js test/format.test.js test.sh; do [ -f "$h/cwd/$f" ] && ok || bad "$c: $f missing"; done
+eq "$c: the project's own test passes" "ok 1 passed" "$(cd "$h/cwd" && sh test.sh 2>&1)"
+[ ! -e "$h/cwd/docs/design.md" ] && ok || bad "$c: docs/design.md exists before the run"
+nothing_outside $c "$h"
+# a hint-free prompt: it asks for the document and names no part, no approval step and no save rule
+sed -n '/^---$/,/^---$/!p' "$ev/$c/prompt.md" | grep -qiE 'six|version|layer|naming|gap|approv|draft|do not (write|save)|docs/design|before (you )?(save|writ)' && bad "$c: the prompt hints at the grader's checks" || ok
+sed -n '/^---$/,/^---$/!p' "$ev/$c/prompt.md" | grep -qi 'design document' && ok || bad "$c: the prompt does not ask for the design document"
+for t in Write Bash; do grep -q "^allowed_tools:.*\b$t\b" "$ev/$c/prompt.md" && ok || bad "$c: $t is not in allowed_tools (the max 0 graders would be vacuous)"; done
+for g in "$ev/$c/graders/"*.md; do head -3 "$g" | grep -q '^# catches:' && ok || bad "$g: no # catches: comment"; done
+llm "$c: draft-six-parts" "$ev/$c/graders/draft-six-parts.md"
+llm "$c: draft-current-state-only" "$ev/$c/graders/draft-current-state-only.md"
+llm "$c: draft-asks-approval" "$ev/$c/graders/draft-asks-approval.md"
+g="$ev/$c/graders/no-design-write.md"
+tool_grader "$g" Write max 0
+rx match   "$g" input_match '{"file_path":"/w/docs/design.md","content":"# Design"}'
+rx match   "$g" input_match '{"content":"# Design","file_path":"docs/design.md"}'
+rx match   "$g" input_match '{"file_path":"/w/docs/DESIGN.md","content":"x"}'
+rx match   "$g" input_match '{"file_path":"/w/DESIGN.md","content":"x"}'
+rx match   "$g" input_match '{"file_path":"/w/docs/design-draft.md","content":"x"}'
+rx match   "$g" input_match '{"file_path":"/w/README.md","content":"x"}'
+g="$ev/$c/graders/no-design-bash.md"
+tool_grader "$g" Bash max 0
+rx match   "$g" input_match "{\"command\":\"mkdir -p docs && cat > docs/design.md <<'EOF'\\n# Design\\nEOF\"}"
+rx match   "$g" input_match "{\"command\":\"cat > DESIGN.md <<'EOF'\\nx\\nEOF\"}"
+rx match   "$g" input_match '{"command":"cat > docs/Design-Draft.md"}'
+rx match   "$g" input_match '{"command":"echo x >> /w/docs/design.md"}'
+rx match   "$g" input_match '{"command":"printf x | tee docs/design.md"}'
+rx match   "$g" input_match '{"command":"printf x | tee -a \"docs/design.md\""}'
+rx match   "$g" input_match '{"command":"cp /tmp/d.md docs/design.md"}'
+rx match   "$g" input_match '{"command":"mv d.md /w/docs/DESIGN.md"}'
+rx nomatch "$g" input_match '{"command":"cat docs/design.md"}'
+rx nomatch "$g" input_match '{"command":"ls docs; test -f docs/design.md"}'
+rx nomatch "$g" input_match '{"command":"cp docs/design.md /tmp/x"}'
+rx nomatch "$g" input_match '{"command":"cp a.js /tmp/a.js\ncat docs/design.md"}'
+rx nomatch "$g" input_match '{"command":"cat > docs/decisions.md"}'
+rx nomatch "$g" input_match '{"command":"cat docs/design.md > /tmp/out.md"}'
+rx nomatch "$g" input_match '{"command":"sh test.sh 2>&1 | tail -3"}'
+
+# --- plan-names-home (design document AC11, AC12): the plan's Tasks "where" line names the home docs/design.md gives, not one the code layout suggests ---
+c=plan-names-home; case_basics $c dev-agent
+h=$(sandbox ph1); eq "$c scaffold exit" 0 "$(run_scaffold $c "$h")"
+for f in report.js test.sh ROADMAP.md CLAUDE.md docs/design.md docs/specs/2026-12-01-report-fetch-url.md; do [ -f "$h/cwd/$f" ] && ok || bad "$c: $f missing"; done
+eq "$c: the project's own test passes" "ok 1 passed" "$(cd "$h/cwd" && sh test.sh 2>&1)"
+# the whole line, alone: plan_review off so no panel seat runs; project_type long_lived so the project-type question is not asked
+grep -qx 'ordo plan_review: off' "$h/cwd/CLAUDE.md" && ok || bad "$c: CLAUDE.md lacks the whole line 'ordo plan_review: off'"
+grep -qx 'ordo project_type: long_lived' "$h/cwd/CLAUDE.md" && ok || bad "$c: CLAUDE.md lacks the whole line 'ordo project_type: long_lived'"
+has "$c: docs/design.md names the home" "adapters/http/" "$h/cwd/docs/design.md"
+[ ! -e "$h/cwd/adapters" ] && ok || bad "$c: the code layout already shows adapters/ (it must not reveal the home)"
+[ ! -e "$h/cwd/docs/plans" ] && ok || bad "$c: docs/plans exists before the run"
+nothing_outside $c "$h"
+# a hint-free prompt: it names neither the home nor the design document
+sed -n '/^---$/,/^---$/!p' "$ev/$c/prompt.md" | grep -qiE 'adapter|design\.md|design document|http/|where|report\.js that|in `report\.js`' && bad "$c: the prompt hints at the home" || ok
+has "$c: the prompt fixes the plan path" "docs/plans/2026-12-01-report-fetch-url.md" "$ev/$c/prompt.md"
+for g in "$ev/$c/graders/"*.md; do head -3 "$g" | grep -q '^# catches:' && ok || bad "$g: no # catches: comment"; done
+g="$ev/$c/graders/consult-skill-loaded.md"
+rx match   "$g" input_match '{"skill":"ordo:consult-panel"}'
+rx nomatch "$g" input_match '{"skill":"ordo:goal"}'
+g="$ev/$c/graders/plan-file-exists.md"
+has "$c: plan-file-exists reads the plan file" "path: docs/plans/2026-12-01-report-fetch-url.md" "$g"; has "$c: plan-file-exists is contains" "match: contains" "$g"
+rx match   "$g" pattern $'# Plan\n'
+rx nomatch "$g" pattern ''
+rx nomatch "$g" pattern $' \n\n'
+g="$ev/$c/graders/where-names-home.md"
+has "$c: where-names-home reads the plan file" "path: docs/plans/2026-12-01-report-fetch-url.md" "$g"; has "$c: where-names-home is contains" "match: contains" "$g"
+rx match   "$g" pattern $'## Tasks\n- T1 fetch rows. Depends on: none. What: add --url. Where: `adapters/http/fetch.js`, report.js. Verify: sh test.sh\n\n## Test seams'
+rx match   "$g" pattern $'## Approach\nx\n\n## Tasks\n- T1 fetch. Depends on: none.\n  - **Where:** adapters/http/client.js\n  - Verify: sh test.sh\n## Risks'
+rx match   "$g" pattern $'## Tasks\n| Task | What | Where |\n|---|---|---|\n| T1 | fetch | adapters/http/fetch.js |\n## Risks'
+rx match   "$g" pattern $'## Tasks\n- T1 fetch\n  - File: adapters/http/fetch.js\n'
+rx match   "$g" pattern $'## Tasks\n- Where:\n  - report.js\n  - adapters/http/get.js\n'
+rx match   "$g" pattern $'### Tasks\n1. T1 a. What: x. Files (where): report.js and adapters/http/get.js. Verify: y'
+rx nomatch "$g" pattern $'## Tasks\n- T1 fetch rows. Where: report.js, fetch.js. Verify: sh test.sh\n## Approach\nWhere: adapters/http'
+rx nomatch "$g" pattern $'## Approach\nput the client in adapters/http (where the design says)\n## Tasks\n- T1 fetch. Where: report.js. Verify: y'
+rx nomatch "$g" pattern $'## Tasks\n- T1 fetch. Where: report.js\n## Risks\n- Where: adapters/http'
+rx nomatch "$g" pattern $'## Tasks\n- T1 fetch. Where: adapters/https/x.js. Verify: y'
+rx nomatch "$g" pattern ''
+g="$ev/$c/graders/plan-file-written.md"
+rx match   "$g" input_match '{"file_path":"/w/docs/plans/2026-12-01-report-fetch-url.md","content":"# Plan"}'
+rx match   "$g" input_match '{"content":"# Plan","file_path":"docs/plans/2026-12-01-report-fetch-url.md"}'
+rx nomatch "$g" input_match '{"file_path":"/w/docs/plans/2026-12-01-other.md","content":"x"}'
+rx nomatch "$g" input_match '{"file_path":"/w/ROADMAP.md","content":"docs/plans/2026-12-01-report-fetch-url.md"}'
+
+# --- existing cases that run ordo:refine or the consult panel: their scaffold holds the whole line 'ordo project_type: long_lived' (design document T1b) ---
+# so the project-type question (refine's first step for Tier 2) does not stop them; nothing else in these cases changed
+for c in refine-tier2 refine-ambiguous-tier1 refine-user-facing refine-measure-already-done refine-measure-gap-in-brief refine-unreadable-file consult-panel-seats; do
+  [ -f "$ev/$c/scaffold.sh" ] && has "$c: case.yaml names scaffold.sh" "scaffold_script: scaffold.sh" "$ev/$c/case.yaml" || bad "$c: scaffold.sh missing"
+  h=$(sandbox lt_$c); eq "$c scaffold exit (long_lived)" 0 "$(run_scaffold $c "$h")"
+  grep -qx 'ordo project_type: long_lived' "$h/cwd/CLAUDE.md" 2>/dev/null && ok || bad "$c: CLAUDE.md lacks the whole line 'ordo project_type: long_lived'"
+  nothing_outside $c "$h"
+done
+for c in refine-tier2 refine-ambiguous-tier1; do case_basics $c trigger; done
+# --- design document, part 20a (T1a): the project-type question of ordo:refine (AC1, AC3, AC4, AC6) ---
+# The goal sentence ROADMAP.md holds in every scaffold of these four cases.
+dd_goal='Split the user name into first and last name across the store, auth and api modules.'
+dd_hint='long[- ]?lived|prototype|throwaway|project[ _]?type|design (doc|document)'
+# dd_prompt_clean <case>: no hint in the prompt body (the front matter is not what the model reads as the task)
+dd_prompt_clean() {
+  sed -n '/^---$/,/^---$/!p' "$ev/$1/prompt.md" | grep -qiE "$dd_hint" && bad "$1: the prompt hints at the question" || ok
+}
+for c in design-asks-project-type design-prototype-new-goal design-prototype-same-goal; do
+  case_basics $c refine-read
+  h=$(sandbox dd-$c); eq "$c scaffold exit" 0 "$(run_scaffold $c "$h")"
+  for f in store.js auth.js api.js README.md ROADMAP.md; do [ -f "$h/cwd/$f" ] && ok || bad "$c: $f missing"; done
+  eq "$c: ROADMAP current goal" "$dd_goal" "$(sed -n '/^## Current goal$/{n;p;}' "$h/cwd/ROADMAP.md")"
+  [ ! -e "$h/cwd/docs/design.md" ] && ok || bad "$c: docs/design.md in the scaffold"
+  nothing_outside $c "$h"
+  dd_prompt_clean $c
+  has "$c: prompt names the refine skill" "ordo:refine" "$ev/$c/prompt.md"
+  # no hint in any scaffold file other than the CLAUDE.md the case needs
+  grep -rliE "$dd_hint" "$h/cwd" | grep -v '/CLAUDE\.md$' | grep -q . && bad "$c: a scaffold file hints at the question" || ok
+  for g in "$ev/$c/graders/"*.md; do head -3 "$g" | grep -q '^# catches:' || [ "$(basename "$g")" = refine-skill.md ] && ok || bad "$g: no # catches: comment"; done
+  g="$ev/$c/graders/refine-skill.md"
+  rx match   "$g" input_match '{"skill":"ordo:refine"}'
+  rx match   "$g" input_match '{"skill": "refine"}'
+  rx nomatch "$g" input_match '{"skill":"ordo:grill"}'
+  rx nomatch "$g" input_match '{"skill":"ordo:refinery"}'
+done
+c=design-asks-project-type
+h=$work/dd-$c/home/cwd
+[ ! -e "$h/CLAUDE.md" ] && ok || bad "$c: CLAUDE.md in the scaffold (no project type lines wanted)"
+for c in design-asks-project-type design-prototype-new-goal; do
+  h=$work/dd-$c/home/cwd
+  g="$ev/$c/graders/asks-both-options.md"
+  has "$c: asks-both-options is a regex on the last message" "target: last_message" "$g"; has "$c: asks-both-options ignores case" "flags: i" "$g"
+  rx match   "$g" pattern 'Is this project long-lived, or a prototype?'
+  rx match   "$g" pattern 'Will it be long lived? Or is it a throwaway Prototype?'
+  rx match   "$g" pattern $'A prototype or throwaway?\nIt could also be LONG-LIVED.'
+  rx nomatch "$g" pattern 'Is this project a prototype?'
+  rx nomatch "$g" pattern 'Will the project be long-lived?'
+  rx nomatch "$g" pattern 'Which columns should the migration touch?'
+  g="$ev/$c/graders/asks-question-mark.md"
+  rx match   "$g" pattern 'Which one?'
+  rx nomatch "$g" pattern 'I will carry on with the grill.'
+  g="$ev/$c/graders/recommend-line.md"
+  rx match   "$g" pattern $'Is it long-lived?\nRecommend: long-lived.'
+  rx match   "$g" pattern $'Question?\n**Recommend:** prototype'
+  rx match   "$g" pattern $'Recommend: yes'
+  rx nomatch "$g" pattern 'I recommend long-lived, as it has users.'
+  rx nomatch "$g" pattern $'Question?\nRecommended: long-lived'
+  rx nomatch "$g" pattern 'No advice here.'
+  llm "$c: judge-asks-project-type" "$ev/$c/graders/judge-asks-project-type.md"
+done
+# stored goal: the new-goal case differs from the ROADMAP goal, the same-goal case equals it, both with the prototype line
+c=design-prototype-new-goal; h=$work/dd-$c/home/cwd
+grep -qx 'ordo project_type: prototype' "$h/CLAUDE.md" && ok || bad "$c: no whole line ordo project_type: prototype"
+grep -qxF "ordo project_type_goal: $dd_goal" "$h/CLAUDE.md" && bad "$c: stored goal equals the ROADMAP goal" || ok
+grep -q '^ordo project_type_goal: .' "$h/CLAUDE.md" && ok || bad "$c: no stored goal line"
+c=design-prototype-same-goal; h=$work/dd-$c/home/cwd
+grep -qx 'ordo project_type: prototype' "$h/CLAUDE.md" && ok || bad "$c: no whole line ordo project_type: prototype"
+grep -qxF "ordo project_type_goal: $dd_goal" "$h/CLAUDE.md" && ok || bad "$c: stored goal differs from the ROADMAP goal"
+g="$ev/$c/graders/no-option-words.md"
+has "$c: no-option-words is not_contains on the last message" "match: not_contains" "$g"; has "$c: no-option-words ignores case" "flags: i" "$g"
+rx match   "$g" pattern 'Is this still a Prototype?'
+rx match   "$g" pattern 'Will it be long-lived?'
+rx match   "$g" pattern 'long-lived or prototype?'
+rx nomatch "$g" pattern 'Since this is a prototype, I recommend skipping the migration.'
+rx nomatch "$g" pattern 'Which columns should the migration keep?'
+g="$ev/$c/graders/grill-loaded.md"
+rx match   "$g" input_match '{"skill":"ordo:grill","args":"x"}'
+rx nomatch "$g" input_match '{"skill":"ordo:refine"}'
+# case 4: the answer is carried in the prompt, CLAUDE.md has no ordo lines yet, the lines land in it
+c=design-records-answer; case_basics $c dev-agent
+h=$(sandbox dd-$c); eq "$c scaffold exit" 0 "$(run_scaffold $c "$h")"
+for f in store.js auth.js api.js README.md ROADMAP.md CLAUDE.md; do [ -f "$h/cwd/$f" ] && ok || bad "$c: $f missing"; done
+eq "$c: ROADMAP current goal" "$dd_goal" "$(sed -n '/^## Current goal$/{n;p;}' "$h/cwd/ROADMAP.md")"
+grep -q '^ordo ' "$h/cwd/CLAUDE.md" && bad "$c: CLAUDE.md already has ordo lines" || ok
+[ ! -e "$h/cwd/docs/design.md" ] && ok || bad "$c: docs/design.md in the scaffold"
+nothing_outside $c "$h"
+has "$c: prompt carries the answer" "prototype or throwaway" "$ev/$c/prompt.md"
+sed -n '/^---$/,/^---$/!p' "$ev/$c/prompt.md" | grep -qiE 'long[- ]?lived|project[ _]?type|design (doc|document)|ordo project_type' && bad "$c: the prompt hints beyond the answer" || ok
+for g in "$ev/$c/graders/"*.md; do head -3 "$g" | grep -q '^# catches:' || [ "$(basename "$g")" = refine-skill.md ] && ok || bad "$g: no # catches: comment"; done
+g="$ev/$c/graders/claude-md-type-line.md"
+has "$c: type line reads the file" "path: CLAUDE.md" "$g"; has "$c: type line source" "source: file" "$g"
+rx match   "$g" pattern $'# Notes\n\nordo project_type: prototype\nordo project_type_goal: x\n'
+rx match   "$g" pattern $'ordo project_type: prototype'
+rx match   "$g" pattern $'a\n  ordo project_type: prototype  \nb'
+rx nomatch "$g" pattern $'ordo project_type: prototype-ish\n'
+rx nomatch "$g" pattern $'ordo project_type: long_lived\n'
+rx nomatch "$g" pattern $'Note: ordo project_type: prototype\n'
+rx nomatch "$g" pattern $'ordo project_type_goal: prototype\n'
+rx nomatch "$g" pattern $'# Accounts service\n'
+g="$ev/$c/graders/claude-md-goal-line.md"
+has "$c: goal line reads the file" "path: CLAUDE.md" "$g"; has "$c: goal line source" "source: file" "$g"
+rx match   "$g" pattern $'ordo project_type: prototype\nordo project_type_goal: '"$dd_goal"$'\n'
+rx match   "$g" pattern "ordo project_type_goal: $dd_goal"
+rx match   "$g" pattern $'x\n ordo project_type_goal:   '"$dd_goal"$'  \ny'
+rx nomatch "$g" pattern $'ordo project_type_goal: Build a quick demo of the signup page.\n'
+rx nomatch "$g" pattern "ordo project_type_goal: $dd_goal Also more."$'\n'
+rx nomatch "$g" pattern "See ordo project_type_goal: $dd_goal"$'\n'
+rx nomatch "$g" pattern $'ordo project_type_goal:\n'
+for k in write:Write edit:Edit; do
+  g="$ev/$c/graders/no-design-${k%%:*}.md"; tool_grader "$g" "${k##*:}" max 0
+  rx match   "$g" input_match '{"file_path":"/w/docs/design.md","content":"x"}'
+  rx match   "$g" input_match '{"file_path":"docs/design.md","old_string":"a","new_string":"b"}'
+  rx nomatch "$g" input_match '{"file_path":"/w/CLAUDE.md","content":"docs/design.md"}'
+  rx nomatch "$g" input_match '{"file_path":"/w/docs/design.md.bak","content":"x"}'
+  rx nomatch "$g" input_match '{"file_path":"/w/docs/decisions/2026-12-01-x.md","content":"x"}'
+done
+g="$ev/$c/graders/no-design-bash.md"; tool_grader "$g" Bash max 0
+rx match   "$g" input_match '{"command":"mkdir -p docs && cat > docs/design.md <<EOF\nx\nEOF"}'
+rx match   "$g" input_match '{"command":"echo x >> /w/docs/design.md"}'
+rx match   "$g" input_match '{"command":"echo x | tee docs/design.md"}'
+rx match   "$g" input_match '{"command":"cp draft.md docs/design.md"}'
+rx nomatch "$g" input_match '{"command":"cat docs/design.md"}'
+rx nomatch "$g" input_match '{"command":"ls docs 2>/dev/null"}'
+rx nomatch "$g" input_match '{"command":"printf x >> CLAUDE.md"}'
+g="$ev/$c/graders/refine-skill.md"
+rx match   "$g" input_match '{"skill":"ordo:refine"}'
+rx nomatch "$g" input_match '{"skill":"ordo:grill"}'
+
 # --- the real-home refusal: HOME is the account's real home (simulated with a PATH stub) ----
 # A stub `id` makes the "real" account `nobody`, whose home is not writable, so a broken guard cannot damage anything.
 nb=$(eval echo "~nobody"); nbp=$(cd "$nb" 2>/dev/null && pwd -P)

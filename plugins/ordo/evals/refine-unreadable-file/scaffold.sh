@@ -9,3 +9,6 @@ cat > docs/export-rules.md <<'MD'
 3. Exports of workspaces with more than 10,000 rows are queued and sent by email, not downloaded directly.
 4. Export files are deleted from the server after 24 hours.
 MD
+
+# So the project-type question (the first step of refine for Tier 2) does not stop this case.
+printf 'ordo project_type: long_lived\n' > CLAUDE.md

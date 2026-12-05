@@ -1,6 +1,6 @@
 ---
 name: reader
-description: Helper the ba agent dispatches as a fallback for large reading sets (more material than one agent reads well). Reads the assigned files or line ranges in full and writes verbatim quotes with path:line and a Read list to the report path its brief names, or returns them inline. Dispatch it only from the ba (or the architect in the refine fallback), only for large material; never for what the ba can read itself.
+description: Helper the ba agent dispatches as a fallback for large reading sets (more material than one agent reads well). Reads the assigned files or line ranges in full and writes verbatim quotes with path:line and a Read list to the report path its brief names, or returns them inline. Dispatch it only from the ba (or the architect in the refine fallback, or the main session in `ordo:design`), only for large material; never for what the ba can read itself.
 model: sonnet
 tools: Read, Write, Grep, Glob
 color: cyan

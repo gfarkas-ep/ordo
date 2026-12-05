@@ -9,7 +9,7 @@ max_turns: 18
 allowed_tools: [Skill, Agent, SendMessage, Read, Glob, Grep]
 ---
 
-Use the ordo:refine skill for the request below. I already ran the grill myself and its outcome is below, so skip step 1. Continue as the skill says. Do not save any file.
+Use the ordo:refine skill for the request below. I already ran the grill myself and its outcome is below, so skip step 2. Continue as the skill says. Do not save any file.
 
 REQUEST: Let users export the rows of a table as a CSV file, as a TSV file and as a JSON file.
 GRILL OUTCOME: The input is a list of rows, each row a list of values. CSV has one line per row, and values that contain a comma or a quote are quoted. TSV has one line per row, with tabs between values. JSON is an array of objects that uses the first row as the keys. Numbers stay numbers in the JSON output.

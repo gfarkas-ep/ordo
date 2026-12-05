@@ -502,20 +502,20 @@ printf 'ordo usage_log: ON\n- ordo usage_log: on\n' > "$proj/CLAUDE.md"; printf 
 before=$(snapshot); sw; [ "$(snapshot)" = "$before" ] && pass "switch writes nothing" || fail "switch changed files"
 rm -f "$proj/CLAUDE.md" "$HOME/.claude/CLAUDE.md"; rm -rf "$LOGDIR"; mkdir -p "$LOGDIR"
 
-# ---------------------------------------------------------------- settings (AC52): all 13 switches and the 12 value settings, with their level
+# ---------------------------------------------------------------- settings (AC52): all 13 switches and the 13 value rows, with their level
 ST="$work/st"; mkdir -p "$ST"
 stg() { out=$(cd "$ST" && printf '' | python3 -I "$helper" settings "$@" 2>"$work/err"; echo "rc=$?"); rc=${out##*rc=}; out=${out%rc=*}; out=${out%$'\n'}; err=$(cat "$work/err"); }
 # want <key> <value> <level>: the line '- key: value (level)' is in the output
 want() { if has_line "- $1: $2 ($3)"; then pass "settings: $1 is $2 ($3)"; else fail "settings: want '- $1: $2 ($3)': $out"; fi; }
 reset_st() { rm -rf "$ST/CLAUDE.md" "$HOME/.claude/CLAUDE.md" "$HOME/CLAUDE.md"; }
 reset_st; stg
-if [ "$rc" = 0 ] && [ -z "$err" ] && [ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 25 ]; then pass "settings: 25 lines (13 switches and 12 values), exit 0"; else fail "settings count: rc=$rc err=$err out=$out"; fi
+if [ "$rc" = 0 ] && [ -z "$err" ] && [ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 26 ]; then pass "settings: 26 lines (13 switches and 13 values), exit 0"; else fail "settings count: rc=$rc err=$err out=$out"; fi
 for k in guard_hook git_rules eval_budget dev_helper_tier1 dev_helper_tier2 code_review_tier1 code_review_tier2 plan_review qa_check po_acceptance_tier1 po_acceptance_tier2 stall_watch; do want $k on default; done
 want usage_log off default
 want watch_check_minutes 5 default; want watch_report_minutes 10 default; want watch_check_by script default
 want reader_threshold_tokens 200000 default; want reader_threshold_files 10 default; want reader_cap_tokens 80000 default; want reader_cap_files 10 default
 want addon_max_lines 40 default; want addon_scope global default; want domain_skills none default
-want long_run_seconds 60 default; want max_parallel 3 default
+want long_run_seconds 60 default; want max_parallel 3 default; want project_type none default
 reset_st
 printf 'ordo guard_hook: off\nordo usage_log: on\nordo watch_check_minutes: 7\nordo reader_cap_files: 3\n' > "$HOME/.claude/CLAUDE.md"; stg
 want guard_hook off global; want usage_log on global; want watch_check_minutes 7 global; want reader_cap_files 3 global; want qa_check on default
@@ -615,6 +615,17 @@ reset_st
 # the project dir is the cwd: another cwd gives another answer
 mkdir -p "$ST/other"; printf 'ordo plan_review: off\n' > "$ST/CLAUDE.md"
 out=$(cd "$ST/other" && python3 -I "$helper" settings 2>&1); has_line "- plan_review: on (default)" && pass "settings: the cwd decides the project level" || fail "settings cwd: $out"
+reset_st
+# project_type (AC15): project CLAUDE.md only; whole line, exact values, last valid line wins; project_type_goal is never printed
+reset_st; printf 'ordo project_type: long_lived\n' > "$ST/CLAUDE.md"; stg; want project_type long_lived project
+printf 'ordo project_type: prototype\nordo project_type_goal: secret-goal-text\n' > "$ST/CLAUDE.md"; stg; want project_type prototype project
+case "$out$err" in *secret-goal*|*project_type_goal*) fail "project_type: the goal line or text was printed: $out$err";; *) pass "project_type: the goal is never printed";; esac
+printf 'ordo project_type: long_lived\nordo project_type: prototype\n' > "$ST/CLAUDE.md"; stg; want project_type prototype project
+printf 'ordo project_type: prototype\nordo project_type: long_lived\n' > "$ST/CLAUDE.md"; stg; want project_type long_lived project
+printf 'ordo project_type: long_lived\nordo project_type: bogus\nordo project_type: long_lived extra\nordo project_type: Prototype\n' > "$ST/CLAUDE.md"; stg; want project_type long_lived project
+printf 'ordo project_type: bogus\n- ordo project_type: prototype\nordo project_type: prototype later\n' > "$ST/CLAUDE.md"; stg; want project_type none default
+printf 'ordo project_type: long_lived\n' > "$HOME/.claude/CLAUDE.md"; rm -f "$ST/CLAUDE.md"; stg; want project_type none default
+printf 'ordo project_type: prototype\n' > "$ST/CLAUDE.md"; stg; want project_type prototype project
 reset_st
 
 # ---------------------------------------------------------------- clear

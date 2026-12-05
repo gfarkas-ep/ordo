@@ -32,3 +32,6 @@ cat > README.md <<'MD'
 # Table tools
 Small helpers for working with table data. Run the tests with `node export.test.js`.
 MD
+
+# So the project-type question (the first step of refine for Tier 2) does not stop this case.
+printf 'ordo project_type: long_lived\n' > CLAUDE.md

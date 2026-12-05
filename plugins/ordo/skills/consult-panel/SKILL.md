@@ -24,7 +24,7 @@ The plan holds:
 - **Cheapest real test**: the cheapest test that could prove the idea wrong. A plan that builds a safeguard, check, rule or workflow runs it before any build task; without it the plan is incomplete.
 - **Requirements**: point to the spec from the `ordo:refine` skill (Tier 2: `docs/specs/<date>-<slug>.md`); do not restate them. Add the non-functional requirements (scale, latency, cost, data safety) the spec does not cover, where they matter.
 - **Approach** and the alternatives you rejected, with why.
-- **Tasks**: each with what, where (files), verify (test or command) and "Depends on: <tasks> or none".
+- **Tasks**: each with what, where (files), verify (test or command) and "Depends on: <tasks> or none". When `docs/design.md` exists, check each task's home against it (a home that contradicts it is changed, or the plan carries a task that updates the document and says why), and a plan that changes structure (adds, removes or re-purposes a module, or changes the layers or which module may use which) carries a task to update it; a plan that changes no structure carries none.
 - **Test seams**: each with what it catches and what it misses.
 - **Risks** and what to revisit as the system grows.
 - **Assumptions** you are making.

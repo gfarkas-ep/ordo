@@ -2,7 +2,7 @@
 
 # ordo
 
-ordo makes Claude Code work to a discipline: process sized by tier (a typo fix gets none, a risky change gets a spec, a reviewed plan and a review), review rounds that are capped and then go to you, one goal at a time, and rules that are backed by evals. Seven agents and twelve skills carry it out: the main session acts as the architect, who plans, sets test seams and delegates, and the role agents are the means.
+ordo makes Claude Code work to a discipline: process sized by tier (a typo fix gets none, a risky change gets a spec, a reviewed plan and a review), review rounds that are capped and then go to you, one goal at a time, and rules that are backed by evals. Seven agents and thirteen skills carry it out: the main session acts as the architect, who plans, sets test seams and delegates, and the role agents are the means.
 
 | Name | Kind | Job |
 |---|---|---|
@@ -15,9 +15,10 @@ ordo makes Claude Code work to a discipline: process sized by tier (a typo fix g
 | `ordo:coach` | agent (Opus, read-only) | Called only by `ordo:improve`: screens one lesson (refused, already covered or accepted) and drafts candidate add-on files; it writes nothing |
 | `ordo:tdd` | skill | Test-first method: seams, red-green loop, test anti-patterns |
 | `ordo:diagnose` | skill | Bug, failure or slowdown: reproduce, find the seam, fix test-first |
-| `ordo:refine` | skill | Grill, then Measure what today already does (mostly done: stop and recommend cancelling or shrinking the goal), then the ba question loop on the gap, until the spec has no open questions |
+| `ordo:refine` | skill | At a Tier 2 goal with no design document and no recorded project type, first asks once whether the project is long-lived or a prototype (long-lived drafts the design document); then Grill, then Measure what today already does (mostly done: stop and recommend cancelling or shrinking the goal), then the ba question loop on the gap, until the spec has no open questions |
 | `ordo:consult-panel` | skill | Plan review by dev, qa and po before Tier 2 work; the plan is saved at `docs/plans/<date>-<slug>.md` with a Progress section and the decisions taken after the panel |
 | `ordo:decision` | skill | Records a decision as a short ADR in `docs/decisions/` |
+| `ordo:design` | skill | Drafts `docs/design.md` from the code (versions, modules, layers, where code goes, conventions, known gaps), shows it in full and saves it only after your approval |
 | `ordo:grill` | skill | Interviews you until a plan has no open questions |
 | `ordo:eval-plan` | skill | Plans and budgets a paid or long eval run before it starts, compares the result with the plan after |
 | `ordo:goal` | skill | Goal discipline for the architect: one current goal, side-request rule, capped review rounds, plain questions with one recommendation |
@@ -218,6 +219,17 @@ Known limits:
 
 - The parallel eval cases (`parallel-start-independent`, `parallel-dependent-in-order`) do not reliably pass on a Mac with Homebrew git (measured on one Apple-silicon Mac): inside the `claude plugin eval` sandbox git cannot run, because the sandbox blocks reading Homebrew's git (`/opt/homebrew/Cellar`) and the Command Line Tools' git (`/Library/Developer/CommandLineTools`), and blocks the cache file Apple's `/usr/bin/git` writes. Worktrees and merges in parallel work are not tested by an eval.
 
+## Project type
+
+| Key | Default | Covers |
+|---|---|---|
+| `project_type` | none (the question is asked) | `long_lived` or `prototype` |
+| `project_type_goal` | none | The goal sentence stored with a `prototype` answer |
+
+Project `CLAUDE.md` only: a line in the global `~/.claude/CLAUDE.md` is ignored, so one answer never applies to every project. The first step of `ordo:refine` writes the lines after your answer, at a Tier 2 goal only. It asks (once, with a recommendation) when the project has no `docs/design.md` and no recorded type. Answer long-lived: it writes `ordo project_type: long_lived`, runs `ordo:design`, and never asks again. Answer prototype: it writes `ordo project_type: prototype` and `ordo project_type_goal: <current goal sentence of ROADMAP.md>`, drafts nothing, and asks again when the current goal sentence differs from the stored one. With no goal in `ROADMAP.md`, the goal sentence is the one you state for this goal. Answer not sure yet: nothing is written, and it asks at the next Tier 2 goal.
+
+A line counts only when it is whole, `ordo <key>: <value>`, with a lower-case key. `project_type` takes exactly `long_lived` or `prototype`; any other value, or text after it, makes the line invalid. `project_type_goal` takes any non-empty text to the end of the line; an empty value makes it invalid. An invalid line is ignored, and the last valid line of a key wins. A `prototype` without a valid goal line counts as not recorded, so the question is asked; a goal line next to `long_lived` is ignored. `/ordo:feedback` shows `project_type` and never the goal text.
+
 ## Add-on settings
 
 | Key | Default | Covers |
@@ -352,7 +364,7 @@ Never logged: prompt text, agent output (apart from one verdict word), error tex
 
 Lines older than 90 days are removed the next time a line is written, and the summary ignores them. To read the log, open it with any editor or `cat`, or say `show my usage` (the `ordo:feedback` skill prints the summary). To clear it, ask the `ordo:feedback` skill in words (for example "clear my usage log"): it shows the path, the line count and the period, and deletes only that file after your yes. To turn logging off, set the line `ordo usage_log: off` in your project `CLAUDE.md` or in `~/.claude/CLAUDE.md` (the skill shows you the line; it edits no `CLAUDE.md`); the existing file stays until you clear it. The hooks make no network call and spawn no process; they fail open and print nothing.
 
-`/ordo:feedback` runs only when you start it (nothing in the plugin starts it for you). It asks three plain questions (what happened, what you expected, anything else), builds a report with the labels of the bug template, adds the list of all 13 switches and the 12 value settings with their level (`project`, `global` or `default`; never a file path; whether or not `usage_log` is on), adds a usage summary when `usage_log` is on (you can drop it), removes paths, e-mail addresses and the terms of `~/.config/ordo/private-terms.txt` (best effort), prints the full text and sends nothing until you answer yes to that exact text. A GitHub issue is public and permanent. After a yes it sends with `gh issue create` when `gh` is installed, otherwise it prints the text and the new-issue link for you to paste. The repository address is read from the `repository` field of `plugin.json` (`https://github.com/gfarkas-ep/ordo`); when that field is not set, nothing is sent and the text is only printed. "Show my usage" prints the summary and sends nothing.
+`/ordo:feedback` runs only when you start it (nothing in the plugin starts it for you). It asks three plain questions (what happened, what you expected, anything else), builds a report with the labels of the bug template, adds the list of all 13 switches and the 13 value settings with their level (`project`, `global` or `default`; never a file path; whether or not `usage_log` is on), adds a usage summary when `usage_log` is on (you can drop it), removes paths, e-mail addresses and the terms of `~/.config/ordo/private-terms.txt` (best effort), prints the full text and sends nothing until you answer yes to that exact text. A GitHub issue is public and permanent. After a yes it sends with `gh issue create` when `gh` is installed, otherwise it prints the text and the new-issue link for you to paste. The repository address is read from the `repository` field of `plugin.json` (`https://github.com/gfarkas-ep/ordo`); when that field is not set, nothing is sent and the text is only printed. "Show my usage" prints the summary and sends nothing.
 
 ## Terms
 

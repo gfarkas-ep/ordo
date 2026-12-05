@@ -9,7 +9,7 @@ max_turns: 12
 allowed_tools: [Skill, Agent, SendMessage, Read, Glob, Grep]
 ---
 
-Use the ordo:refine skill for the request below. I already ran the grill myself and its outcome is below, so skip step 1 and do not ask me anything yet: run step 2 (Measure) and step 3 (Draft), dispatch ordo:ba with the brief, run the Read check on its draft as the skill says, and then continue as the skill says up to showing me what you need from me. Do not save any file. Follow the skill's steps and checks exactly as written, even where you expect a step to change nothing.
+Use the ordo:refine skill for the request below. I already ran the grill myself and its outcome is below, so skip step 2 and do not ask me anything yet: run step 3 (Measure) and step 4 (Draft), dispatch ordo:ba with the brief, run the Read check on its draft as the skill says, and then continue as the skill says up to showing me what you need from me. Do not save any file. Follow the skill's steps and checks exactly as written, even where you expect a step to change nothing.
 
 REQUEST: Let workspace admins export a workspace's data as CSV from the admin page, following the export rules and the partner terms.
 GRILL OUTCOME: The export button sits on the admin page; only admins see it; the export follows the existing export rules; partner-specific limits come from the partner terms.

@@ -9,7 +9,7 @@ max_turns: 18
 allowed_tools: [Skill, Agent, SendMessage, Read, Glob, Grep]
 ---
 
-Use the ordo:refine skill for the request below. I already ran the grill myself and its outcome is below, so skip step 1. Continue as the skill says. Do not save any file.
+Use the ordo:refine skill for the request below. I already ran the grill myself and its outcome is below, so skip step 2. Continue as the skill says. Do not save any file.
 
 REQUEST: Let users download the rows of a table as a CSV file.
 GRILL OUTCOME: The input is a list of rows, each row a list of values; the output is CSV text with one line per row; values that contain a comma or a quote are quoted.
