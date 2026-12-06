@@ -210,10 +210,11 @@ The session carries on without asking and comes to you only for a real decision:
 | Key | Default | Covers |
 |---|---|---|
 | `max_parallel` | 3 | Most helpers running at once |
+| `max_parallel_tests` | CPU core count | Most test scripts running at once |
 
-After plan approval, the cap counts every helper started for the plan's work (dev, code-reviewer, qa, po), not only devs, and not the panel seats before approval; work beyond it waits.
+After plan approval, the `max_parallel` cap counts every helper started for the plan's work (dev, code-reviewer, qa, po), not only devs, and not the panel seats before approval; work beyond it waits.
 
-The line form and the precedence are as for the watch settings above. An invalid `max_parallel` line is not used, and the session tells you which file, the value it ignored and the value it uses.
+The line form and the precedence are as for the watch settings above. An invalid `max_parallel` or `max_parallel_tests` line is not used, and the session tells you which file, the value it ignored and the value it uses.
 
 Known limits:
 
@@ -366,7 +367,7 @@ Never logged: prompt text, agent output (apart from one verdict word), error tex
 
 Lines older than 90 days are removed the next time a line is written, and the summary ignores them. To read the log, open it with any editor or `cat`, or say `show my usage` (the `ordo:feedback` skill prints the summary). To clear it, ask the `ordo:feedback` skill in words (for example "clear my usage log"): it shows the path, the line count and the period, and deletes only that file after your yes. To turn logging off, set the line `ordo usage_log: off` in your project `CLAUDE.md` or in `~/.claude/CLAUDE.md` (the skill shows you the line; it edits no `CLAUDE.md`); the existing file stays until you clear it. The hooks make no network call and spawn no process; they fail open and print nothing.
 
-`/ordo:feedback` runs only when you start it (nothing in the plugin starts it for you). It asks three plain questions (what happened, what you expected, anything else), builds a report with the labels of the bug template, adds the list of all 13 switches and the 13 value settings with their level (`project`, `global` or `default`; never a file path; whether or not `usage_log` is on), adds a usage summary when `usage_log` is on (you can drop it), removes paths, e-mail addresses and the terms of `~/.config/ordo/private-terms.txt` (best effort), prints the full text and sends nothing until you answer yes to that exact text. A GitHub issue is public and permanent. After a yes it sends with `gh issue create` when `gh` is installed, otherwise it prints the text and the new-issue link for you to paste. The repository address is read from the `repository` field of `plugin.json` (`https://github.com/gfarkas-ep/ordo`); when that field is not set, nothing is sent and the text is only printed. "Show my usage" prints the summary and sends nothing.
+`/ordo:feedback` runs only when you start it (nothing in the plugin starts it for you). It asks three plain questions (what happened, what you expected, anything else), builds a report with the labels of the bug template, adds the list of all 13 switches and the 14 value settings with their level (`project`, `global` or `default`; never a file path; whether or not `usage_log` is on), adds a usage summary when `usage_log` is on (you can drop it), removes paths, e-mail addresses and the terms of `~/.config/ordo/private-terms.txt` (best effort), prints the full text and sends nothing until you answer yes to that exact text. A GitHub issue is public and permanent. After a yes it sends with `gh issue create` when `gh` is installed, otherwise it prints the text and the new-issue link for you to paste. The repository address is read from the `repository` field of `plugin.json` (`https://github.com/gfarkas-ep/ordo`); when that field is not set, nothing is sent and the text is only printed. "Show my usage" prints the summary and sends nothing.
 
 ## Terms
 

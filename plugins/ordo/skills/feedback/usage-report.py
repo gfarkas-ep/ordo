@@ -5,7 +5,7 @@
   summary [--days N]   counts from ~/.config/ordo/usage.jsonl for the last N days (default 30, at most 90): per own skill, agent and
                        script the runs, failed, aborted, asked, ran, not allowed, denied (auto mode) and cancelled numbers (agents also started,
                        never finished; a script also started through Monitor, when it was), verdict and guard counts, agent run time and session length
-  settings             one line per switch (13) and per value setting (13): value and level (project, global or default),
+  settings             one line per switch (13) and per value setting (14): value and level (project, global or default),
                        read from ./CLAUDE.md and ~/.claude/CLAUDE.md with the rules of the hooks (project_type from
                        ./CLAUDE.md only); never a file path
   redact               stdin to stdout: paths, e-mail addresses and private terms replaced by [removed]; when the
@@ -402,7 +402,7 @@ VALUE_SETTINGS = (("watch_check_minutes", "number", "5"), ("watch_report_minutes
                   ("reader_cap_files", "number", "10"), ("addon_max_lines", "number", "40"),
                   ("addon_scope", "global|project|ask", "global"),
                   ("domain_skills", "list", "none"), ("long_run_seconds", "number", "60"),
-                  ("max_parallel", "number", "3"))
+                  ("max_parallel", "number", "3"), ("max_parallel_tests", "number", str(os.cpu_count() or 1)))
 
 
 def setting_value(path, key, form, max_bytes):

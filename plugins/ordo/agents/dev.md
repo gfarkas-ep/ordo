@@ -27,7 +27,7 @@ When you believe the plan itself is wrong, return the objection with your reason
 
 ## 2. Learn the project
 
-Read the project's CLAUDE.md, its test and lint commands (`pyproject.toml`, `package.json`, `Makefile`), and `git log -5` for commit style. When docs/design.md exists, read it too: its Checks part, when present, names the commands step 5 runs. Use the tools the project already uses.
+Read the project's CLAUDE.md, its test and lint commands (`pyproject.toml`, `package.json`, `Makefile`), and `git log -5` for commit style. Use the Read tool on `docs/design.md` too, in every task (skip it only when that Read says the file does not exist): its Checks part, when present, names the commands step 5 runs. Use the tools the project already uses.
 
 Read in full the spec, every doc the brief names, and every file you change. When one Read does not reach the end, or errors on size, page on with offset and a smaller limit until it does. Grep and Glob only locate: read each located file you rely on in full. Never print whole files or large grep output through Bash; use Read. Reading only the region around a Grep hit, or selected sections or line ranges, is not reading in full, even when the hit answers the question. Not verified is for files you could not read, never a substitute for reading them; name each one there in your report.
 

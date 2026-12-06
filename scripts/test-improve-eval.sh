@@ -429,11 +429,14 @@ eq "F1 grader threw: stdout still starts with the path" "$IMP/f3/results.json" "
 has "F1 grader threw: the throwing grader is also a fail line" "fail lesson-case run 1 g1: grader threw" "$out"
 
 # F3: an inline regex flag group is refused before claude is called; JavaScript-valid groups stay allowed
+rxn=0
 rx() { # label, regex line, want-exit
+  RANDOM=1  # every call draws the same $RANDOM: naming the --out folder from $RANDOM again turns this suite red (11 fails); the counter is unaffected
+  rxn=$((rxn + 1))
   rm -rf "$work/e$n/rx"; mkdir -p "$work/e$n/rx/graders"; cp "$lc/prompt.md" "$work/e$n/rx/prompt.md"
   printf -- '---\ntype: regex\n%s\n---\n' "$2" > "$work/e$n/rx/graders/r.md"
   rm -f "$work/e$n/fake.args"
-  R --stage red --name dev --case "$work/e$n/rx" --runs 1 --out "$IMP/rx$RANDOM"
+  R --stage red --name dev --case "$work/e$n/rx" --runs 1 --out "$IMP/rx$rxn"
   eq "$1: exit" "$3" "$rc"
 }
 rx "F3 (?i) refused" "pattern: '(?i)abc'" 1

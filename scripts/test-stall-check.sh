@@ -3,6 +3,9 @@
 # Seam: script args + a process tree under --root -> stdout lines, stderr, exit code. Set STALL_CHECK=<path> to test a mutated copy; the copy must keep the file name stall-check.sh (the watcher exclusion matches on that name).
 set -u
 
+# Own process group (perl stays as a parent that passes INT, TERM and HUP to the group as TERM, so a Ctrl-C or a runner's stop still ends the run): every helper this run starts, even an orphaned one, stays in this group, so leftovers are counted by group, never machine-wide (another copy or an unrelated sleep must not matter).
+if [ -z "${STALL_TEST_PG:-}" ] && command -v perl >/dev/null 2>&1; then STALL_TEST_PG=1 exec perl -e '$c = fork; if (!$c) { setpgrp(0, 0); exec @ARGV } $SIG{$_} = sub { kill "TERM", -$c } for qw(INT TERM HUP); while (waitpid($c, 0) < 0) { last unless $!{EINTR} } exit($? & 127 ? 128 + ($? & 127) : $? >> 8)' bash "$0" "$@"; fi
+
 root=$(cd "$(dirname "$0")/.." && pwd)
 S=${STALL_CHECK:-$root/plugins/ordo/skills/workflow/stall-check.sh}
 tmp_root=${TMPDIR:-/tmp}
@@ -18,6 +21,11 @@ app=
 grow() { ( while :; do echo x >> "$1"; [ -z "${2:-}" ] || touch -t 200001010000 "$1"; sleep 0.3; done ) >/dev/null 2>&1 & app=$!; disown "$app" 2>/dev/null; }
 stopgrow() { [ -z "$app" ] || { kill "$app" 2>/dev/null; wait "$app" 2>/dev/null; }; app=; }
 trap "stopgrow; cleanup" EXIT
+
+# pgs: file of process-group ids that belong to this run (its own, plus the groups of the helpers of the auto-root case)
+pgs=$work/pgs; ps -o pgid= -p $$ | tr -d ' ' > "$pgs"
+# own_pids PATTERN: pids in this run's groups whose command matches the grep -E pattern (bracket the first letter so grep never matches itself)
+own_pids() { ps -A -o pid= -o pgid= -o command= | awk -v f="$pgs" 'BEGIN { while ((getline l < f) > 0) g[l] = 1 } ($2 in g) { p = $1; sub(/^ *[0-9]+ +[0-9]+ +/, ""); print p " " $0 }' | grep -E -- " $1" | awk '{ print $1 }'; }
 
 pass=0
 fail=0
@@ -176,9 +184,10 @@ nowant "raw newline in ps output: no fake entry" 'fakechild|frag ment'
 
 # no --root, script under a shell wrapper under a non-shell session (fake: perl); helper is a sibling of the wrapper
 t=$work/t11; echo hi > "$t"
-out=$( WRAP="sh '$S' --transcript '$t' --check 1 --max-checks 3; true" HELPER='sleep 31 | cat >/dev/null' perl -e '
+out=$( PGS="$pgs" WRAP="sh '$S' --transcript '$t' --check 1 --max-checks 3; true" HELPER='sleep 31 | cat >/dev/null' perl -e '
   my @k;
   for my $c ($ENV{HELPER}, $ENV{WRAP}) { my $p = fork; if (!$p) { setpgrp(0, 0); exec "sh", "-c", $c } push @k, $p }
+  open F, ">>$ENV{PGS}"; print F "$_\n" for @k; close F;
   waitpid($k[-1], 0); kill "TERM", -$_ for @k' 2>"$work/err" )
 want "auto root: walks past the shell wrapper, sees the sibling helper's idle cat" '^suspect: no growth, no child CPU; transcript=3; idle: .*[0-9] cat( |$)'
 nowant "auto root: the wrapper shell and the script are not listed" 'stall-check|sh -c sh '
@@ -248,6 +257,20 @@ out=$( trap "$KILL" EXIT; sh -c 'echo $PPID' >"$work/me"; me=$(cat "$work/me"); 
   sh "$S" --transcript "$t" --check 1 --max-checks 3 --root "$me" --pid "$me" 2>"$work/err" )
 want "--pid of a live process: checks go on" '^suspect: no growth'
 
+# leftover count looks at this run's own helpers only: a sleep 17 / sleep 31 started outside (own group) is ignored, one started here is counted
+if command -v perl >/dev/null 2>&1; then
+  # the stray must not keep the $( ) pipe open (stdio to /dev/null), or the substitution would wait until it ends
+  stray=$(perl -e '$p = fork; if (!$p) { setpgrp(0, 0); open STDIN, "</dev/null"; open STDOUT, ">/dev/null"; open STDERR, ">/dev/null"; exec @ARGV } print "$p\n"' sleep 31)
+  stray17=$(perl -e '$p = fork; if (!$p) { setpgrp(0, 0); open STDIN, "</dev/null"; open STDOUT, ">/dev/null"; open STDERR, ">/dev/null"; exec @ARGV } print "$p\n"' sleep 17)
+  sleep 0.3
+  if kill -0 "$stray" 2>/dev/null && kill -0 "$stray17" 2>/dev/null; then ok "strays outside this run are alive when counted"; else bad "stray sleeps not alive: the ignore check below proves nothing"; fi
+  [ "$(own_pids '[s]leep 31( |$)' | wc -l | tr -d ' ')" = 0 ] && [ "$(own_pids '[s]leep 17$' | wc -l | tr -d ' ')" = 0 ] && ok "leftover count ignores a sleep 17 and a sleep 31 started outside this run" || bad "leftover count sees a stray sleep started outside this run"
+  kill "$stray" "$stray17" 2>/dev/null
+  sleep 31 & own=$!; sleep 0.3
+  [ "$(own_pids '[s]leep 31( |$)' | tr -d ' ')" = "$own" ] && ok "leftover count sees a sleep 31 started by this run" || bad "leftover count misses an own sleep 31"
+  kill "$own" 2>/dev/null; wait "$own" 2>/dev/null
+fi
+
 # TERM and HUP: no output, no leftover sleep between checks
 for sig in TERM HUP; do
   sh "$S" --transcript "$t" --check 17 --root $$ >"$work/term" 2>&1 & tp=$!
@@ -255,8 +278,8 @@ for sig in TERM HUP; do
   i=0; while kill -0 $tp 2>/dev/null && [ $i -lt 8 ]; do sleep 0.25; i=$((i + 1)); done
   if kill -0 $tp 2>/dev/null; then kill -KILL $tp; fi
   wait $tp 2>/dev/null; rc=$?
-  left=$(ps -A -o command= | grep -c '[s]leep 17$')
-  [ "$left" = 0 ] || pkill -f '[s]leep 17$'
+  left=$(own_pids '[s]leep 17$' | wc -l | tr -d ' ')
+  for q in $(own_pids '[s]leep 17$'); do kill "$q"; done
   [ "$rc" = 0 ] && [ ! -s "$work/term" ] && [ "$left" = 0 ] && ok "$sig: exit 0, no output, no leftover sleep" || bad "$sig: rc=$rc leftover sleeps=$left output [$(cat "$work/term")]"
 done
 
@@ -316,7 +339,7 @@ if printf '%s\n' "$src" | grep -qiE 'opus|sonnet|fable'; then bad "script names 
 
 # no helper started by this run is left (sleep 31 is unique to this file)
 sleep 0.5
-left=$(ps -A -o command= | grep -Ec '[s]leep 31( |$)')
+left=$(own_pids '[s]leep 31( |$)' | wc -l | tr -d ' ')
 [ "$left" = 0 ] && ok "no sleep 31 helper left behind" || bad "$left sleep 31 helper(s) left behind"
 
 echo

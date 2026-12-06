@@ -383,10 +383,16 @@ with open(path, "w") as f:
     line = '{"time":"%s","kind":"skill","name":"tdd","result":"ok","version":"0.13.0","off":[]}\n' % t
     f.write(line * 400000)  # about 30 MB
 PY
-start=$(python3 -c 'import time;print(time.time())')
 run '' summary
-elapsed=$(python3 -c 'import sys,time;print(time.time()-float(sys.argv[1]))' "$start")
-[ "$rc" = 0 ] && python3 -c 'import sys;sys.exit(0 if float(sys.argv[1])<5 else 1)' "$elapsed" && pass "30 MB log: summary finishes in under 5 s (read is bounded)" || fail "30 MB log: rc=$rc elapsed=$elapsed"
+# CPU seconds (user+sys) of the summary child, not wall time: wall time grows with machine load, CPU time does not
+elapsed=$(python3 - "$helper" <<'PY'
+import resource, subprocess, sys
+subprocess.run([sys.executable, "-I", sys.argv[1], "summary"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+r = resource.getrusage(resource.RUSAGE_CHILDREN)
+print(r.ru_utime + r.ru_stime)
+PY
+)
+[ "$rc" = 0 ] && python3 -c 'import sys;sys.exit(0 if float(sys.argv[1])<5 else 1)' "$elapsed" && pass "30 MB log: summary uses under 5 s of CPU time (read is bounded)" || fail "30 MB log: rc=$rc cpu=$elapsed"
 n=$(printf '%s\n' "$out" | sed -n 's/^  tdd: runs \([0-9]*\),.*$/\1/p')
 if [ -n "$n" ] && [ "$n" -gt 0 ] && [ "$n" -lt 400000 ]; then pass "30 MB log: only the tail is read ($n of 400000 lines counted)"; else fail "30 MB log output: $out"; fi
 
@@ -502,20 +508,22 @@ printf 'ordo usage_log: ON\n- ordo usage_log: on\n' > "$proj/CLAUDE.md"; printf 
 before=$(snapshot); sw; [ "$(snapshot)" = "$before" ] && pass "switch writes nothing" || fail "switch changed files"
 rm -f "$proj/CLAUDE.md" "$HOME/.claude/CLAUDE.md"; rm -rf "$LOGDIR"; mkdir -p "$LOGDIR"
 
-# ---------------------------------------------------------------- settings (AC52): all 13 switches and the 13 value rows, with their level
+# ---------------------------------------------------------------- settings (AC52): all 13 switches and the 14 value rows, with their level
 ST="$work/st"; mkdir -p "$ST"
 stg() { out=$(cd "$ST" && printf '' | python3 -I "$helper" settings "$@" 2>"$work/err"; echo "rc=$?"); rc=${out##*rc=}; out=${out%rc=*}; out=${out%$'\n'}; err=$(cat "$work/err"); }
 # want <key> <value> <level>: the line '- key: value (level)' is in the output
 want() { if has_line "- $1: $2 ($3)"; then pass "settings: $1 is $2 ($3)"; else fail "settings: want '- $1: $2 ($3)': $out"; fi; }
 reset_st() { rm -rf "$ST/CLAUDE.md" "$HOME/.claude/CLAUDE.md" "$HOME/CLAUDE.md"; }
 reset_st; stg
-if [ "$rc" = 0 ] && [ -z "$err" ] && [ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 26 ]; then pass "settings: 26 lines (13 switches and 13 values), exit 0"; else fail "settings count: rc=$rc err=$err out=$out"; fi
+if [ "$rc" = 0 ] && [ -z "$err" ] && [ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 27 ]; then pass "settings: 27 lines (13 switches and 14 values), exit 0"; else fail "settings count: rc=$rc err=$err out=$out"; fi
 for k in guard_hook git_rules eval_budget dev_helper_tier1 dev_helper_tier2 code_review_tier1 code_review_tier2 plan_review qa_check po_acceptance_tier1 po_acceptance_tier2 stall_watch; do want $k on default; done
 want usage_log off default
 want watch_check_minutes 5 default; want watch_report_minutes 10 default; want watch_check_by script default
 want reader_threshold_tokens 200000 default; want reader_threshold_files 10 default; want reader_cap_tokens 80000 default; want reader_cap_files 10 default
 want addon_max_lines 40 default; want addon_scope global default; want domain_skills none default
 want long_run_seconds 60 default; want max_parallel 3 default; want project_type none default
+# the core count is read here with getconf, not with the code's own call (AC13)
+cores=$(getconf _NPROCESSORS_ONLN); want max_parallel_tests "$cores" default
 reset_st
 printf 'ordo guard_hook: off\nordo usage_log: on\nordo watch_check_minutes: 7\nordo reader_cap_files: 3\n' > "$HOME/.claude/CLAUDE.md"; stg
 want guard_hook off global; want usage_log on global; want watch_check_minutes 7 global; want reader_cap_files 3 global; want qa_check on default
@@ -557,6 +565,19 @@ for bad in 0 -3 4.5 +5 0x10 1234567890123456789 '3 extra' abc ''; do
 done
 printf 'ordo max_parallel: abc\n' > "$ST/CLAUDE.md"; stg
 case "$out$err" in *abc*) fail "settings printed the rejected max_parallel text: $out";; *) pass "settings: rejected max_parallel text is not printed";; esac
+# max_parallel_tests (AC12, AC13): as max_parallel, default is the machine's core count (read with getconf _NPROCESSORS_ONLN (online CPUs, as os.cpu_count(); nproc follows affinity), not the code's way)
+reset_st; printf 'ordo max_parallel_tests: 5\n' > "$HOME/.claude/CLAUDE.md"; stg; want max_parallel_tests 5 global
+printf 'ordo max_parallel_tests: 2\n' > "$ST/CLAUDE.md"; stg; want max_parallel_tests 2 project
+printf 'ordo max_parallel_tests: 6\nordo max_parallel_tests: 4\n' > "$ST/CLAUDE.md"; stg; want max_parallel_tests 4 project
+printf 'ordo max_parallel_tests: 2\nordo max_parallel: 7\n' > "$ST/CLAUDE.md"; stg; want max_parallel_tests 2 project; want max_parallel 7 project
+for bad in 0 -3 4.5 +5 0x10 1234567890123456789 '3 extra' abc ''; do
+  printf 'ordo max_parallel_tests: 2\nordo max_parallel_tests: %s\n' "$bad" > "$ST/CLAUDE.md"; stg; want max_parallel_tests 2 project
+  printf 'ordo max_parallel_tests: %s\n' "$bad" > "$ST/CLAUDE.md"; stg; want max_parallel_tests 5 global
+  rm -f "$HOME/.claude/CLAUDE.md"; stg; want max_parallel_tests "$cores" default
+  printf 'ordo max_parallel_tests: 5\n' > "$HOME/.claude/CLAUDE.md"
+done
+printf 'ordo max_parallel_tests: abc\n' > "$ST/CLAUDE.md"; stg
+case "$out$err" in *abc*) fail "settings printed the rejected max_parallel_tests text: $out";; *) pass "settings: rejected max_parallel_tests text is not printed";; esac
 rm -f "$HOME/.claude/CLAUDE.md"
 printf 'ordo guard_hook: off\nordo usage_log: on\nordo watch_check_minutes: 7\nordo reader_cap_files: 3\n' > "$HOME/.claude/CLAUDE.md"; rm -f "$ST/CLAUDE.md"
 # a project value that is invalid does not hide the global one; a missing, unreadable, non-UTF-8, over-1-MB or non-regular file is silent for its level

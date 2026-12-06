@@ -42,3 +42,17 @@ A **seam** is the public boundary you test at, where you observe behaviour witho
 Refactoring belongs to review, after the loop.
 
 Run the targeted test file each cycle and the project's typecheck regularly. Run the full suite once at the end, or leave it to whoever owns it when the project says so.
+
+## Tests that run beside other tests
+
+Every test you write or change must be safe to run beside other tests: its own temp folder, no fixed port, no file shared with other tests, and it checks and stops only processes the test itself started (never a machine-wide process check or kill).
+
+A test that truly cannot share the machine is marked run-alone. Use the test tool's own mark when it has one (for example a pytest marker). Otherwise put one line at the top of the test file: `# run-alone: <reason>`, with a non-empty reason naming what it shares.
+
+Fix before mark. When a small fix makes an unsafe test safe (local to the test, every check kept), make it and do not mark the test. When the fix is bigger, stop and ask the user whether to fix it or mark it run-alone (a subagent returns the question to the architect). Never decide alone. This holds for an unsafe test you meet outside your task too: put the fix-or-mark question in your report, never "left alone".
+
+When you run several independent test scripts, run the unmarked ones in parallel, at most `max_parallel_tests` at once. Run the marked ones alone, one at a time, with nothing else of the run going.
+
+A script passes only when it exits 0 and printed its summary line showing 0 failures. Exit 0 without a summary line is not passed: report it as not passed.
+
+Setting: `ordo max_parallel_tests: <positive integer>`. The project CLAUDE.md beats `~/.claude/CLAUDE.md`; with no valid line the value is the machine's CPU core count. Read the value like `max_parallel`: digits only, at most 18, nothing after; `+5`, `0x10`, `4.5` and `0` are invalid. An invalid line is ignored. In one file the last valid line wins. Before running the scripts, put one line in your report saying which file (project or global), the rejected text, and the value and level used instead; the main session passes it to the user. No invalid line, no statement. The setting is separate from `max_parallel`: changing one does not change the other.
