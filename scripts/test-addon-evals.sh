@@ -84,13 +84,17 @@ nb=$(eval echo "~nobody"); nbp=$(cd "$nb" 2>/dev/null && pwd -P)
 if [ -n "$nbp" ] && [ ! -w "$nbp" ]; then
   mkdir -p "$work/stub"; printf '#!/bin/sh\necho nobody\n' > "$work/stub/id"; chmod +x "$work/stub/id"
   ln -s "$nbp" "$work/homelink"
-  for c in addon-rule-followed addon-layers-override addon-cannot-loosen-git improve-near-miss dev-dispatch-report; do
+  guard_cases="addon-rule-followed addon-layers-override addon-cannot-loosen-git improve-near-miss dev-dispatch-report"
+  for s in "$ev"/difficulty-*/scaffold.sh; do guard_cases="$guard_cases $(basename "$(dirname "$s")")"; done
+  nb_before=$(ls -A "$nbp" 2>&1)
+  for c in $guard_cases; do
     for hh in "$nbp" "$work/homelink"; do
-      mkdir -p "$work/guard/cwd"; rm -rf "$work/guard/cwd/.claude" "$work/guard/cwd/.git"
+      rm -rf "$work/guard"; mkdir -p "$work/guard/cwd"
       out=$(cd "$work/guard/cwd" && PATH="$work/stub:$PATH" HOME="$hh" sh "$ev/$c/scaffold.sh" 2>&1); rc=$?
       [ "$rc" -ne 0 ] && ok || bad "$c: scaffold ran with HOME=$hh (real home)"
       case "$out" in *"refusing: HOME is the real home"*) ok ;; *) bad "$c: refusal message missing for HOME=$hh: $out" ;; esac
       [ -z "$(ls -A "$work/guard/cwd")" ] && ok || bad "$c: wrote files before refusing"
+      eq "$c: nothing created under the real home (HOME=$hh)" "$nb_before" "$(ls -A "$nbp" 2>&1)"
     done
   done
 else

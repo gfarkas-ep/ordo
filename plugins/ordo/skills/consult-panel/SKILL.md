@@ -25,6 +25,7 @@ The plan holds:
 - **Requirements**: point to the spec from the `ordo:refine` skill (Tier 2: `docs/specs/<date>-<slug>.md`); do not restate them. Add the non-functional requirements (scale, latency, cost, data safety) the spec does not cover, where they matter.
 - **Approach** and the alternatives you rejected, with why.
 - **Tasks**: each with what, where (files), verify (test or command) and "Depends on: <tasks> or none". When `docs/design.md` exists, check each task's home against it (a home that contradicts it is changed, or the plan carries a task that updates the document and says why), and a plan that changes structure (adds, removes or re-purposes a module, or changes the layers or which module may use which) carries a task to update it; a plan that changes no structure carries none. A Checks tool the design document proposes is set up by its own dev task, which also updates the Checks part; boundary checker rules come from the document's layers part, never invented; the task that updates `docs/design.md` also updates the boundary checker config when one is set up.
+- **Difficulty and estimate** (Tier 2 plans only; a Tier 1 consult keeps them in the reply, as `ordo:workflow` says): a `## Difficulty and estimate` section with the `Difficulty: normal|hard — <reason>` line and the estimate, both as the `ordo:workflow` rule "Difficulty and estimate" says.
 - **Test seams**: each with what it catches and what it misses.
 - **Risks** and what to revisit as the system grows.
 - **Assumptions** you are making.
@@ -66,6 +67,8 @@ Wording points: <n>
 Wording points: count the `[wording]` points the seats raised (the same point from several seats counts once; with no spec, only the dev and qa tags count). Never list one under "Open decisions for you"; fix the plan text for it and name the fix under "Changes I made to the plan". A `[wording]` point you cannot fix in the plan text (it needs the user to choose between phrasings that change meaning) is not wording-only: it goes to Open decisions and is not counted. Always show the line, `Wording points: 0` when there are none, so a missing line is never mistaken for zero.
 
 Keep each panelist's points attributed; resolve disagreements with a recommendation rather than averaging them.
+
+A Tier 2 plan rated hard with a dev step: the message that asks for approval also carries the one stronger-dev-model question of the `ordo:workflow` rule (also when step 3 is skipped); ask it once.
 
 ## 4. Wait and record
 

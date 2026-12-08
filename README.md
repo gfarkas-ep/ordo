@@ -92,7 +92,7 @@ Each switch turns off one rule or review step. All are on by default except `usa
 |---|---|---|
 | `guard_hook` | on | The Bash guard hook (see Safety hook) |
 | `git_rules` | on | The two git rules: commit and push only with your permission; never rebase, merge with `--no-ff` |
-| `eval_budget` | on | The cost figure and the spend clause in an `eval-plan` plan; the wall-time budget stays |
+| `eval_budget` | on | The cost figure and the spend clause in an `eval-plan` plan, and any money figure in a task estimate or its end comparison; the wall-time budget stays |
 | `dev_helper_tier1` | on | The `ordo:dev` helper at Tier 1: the main session writes the code itself, test-first |
 | `dev_helper_tier2` | on | The `ordo:dev` helper at Tier 2: the main session writes the code itself, test-first |
 | `code_review_tier1` | on | The `ordo:code-reviewer` review at the end of Tier 1 work |
@@ -219,6 +219,18 @@ The line form and the precedence are as for the watch settings above. An invalid
 Known limits:
 
 - The parallel eval cases (`parallel-start-independent`, `parallel-dependent-in-order`) do not reliably pass on a Mac with Homebrew git (measured on one Apple-silicon Mac): inside the `claude plugin eval` sandbox git cannot run, because the sandbox blocks reading Homebrew's git (`/opt/homebrew/Cellar`) and the Command Line Tools' git (`/Library/Developer/CommandLineTools`), and blocks the cache file Apple's `/usr/bin/git` writes. Worktrees and merges in parallel work are not tested by an eval.
+
+## Difficulty and estimates
+
+For Tier 1 and Tier 2 work (never Tier 0 or a plain question) the architect rates the task `normal` or `hard`, separate from the tier (the tier rates risk), on its own line `Difficulty: normal|hard — <reason>`; you can change the rating by saying so. Hard means a dev on its normal model will likely need more than one fix round (a subtle algorithm, many interacting edge cases, concurrency, an unfamiliar library). For a hard task with a dev step (`dev_helper_tier1` or `dev_helper_tier2` not off) it asks once whether `ordo:dev` should run on a stronger model from round 1, worded like the round 4 and 5 question, with one `Recommend:` line; after your yes, every dev run of that task uses that model, and code-reviewer, qa and po keep their own. A normal task gets no question.
+
+It then estimates review rounds, wall time and tokens (a total over helper runs), marked "guess" with the reason when there are no earlier figures, and at the end shows the estimate, the actual and the difference for each item. A Tier 1 task without refine shows the rating and the estimate as short reply text before the first helper is dispatched; with refine, right after you confirm the spec; Tier 2 writes them in the plan file under `## Difficulty and estimate`. Tokens are shown whatever `eval_budget` says. A money figure appears only when you set a price for the model or a helper's own result reports a cost, and never with `eval_budget` off; it is shown with its arithmetic and marked approximate, because token figures have no input/output split. No price table ships.
+
+| Key | Default | Covers |
+|---|---|---|
+| `token_price_<model>` | none | USD per million tokens for one model alias: `sonnet`, `opus`, `haiku` or `fable` |
+
+One line per model, in the form `ordo token_price_opus: 15`; the value is digits with an optional dot. The project `CLAUDE.md` beats `~/.claude/CLAUDE.md`; any other value is ignored, so no money figure comes from it. With prices for only some of the helpers' models, money is given for those helpers and tokens for the rest, and money is kept out of the end comparison and the history file. The `token_price_<model>` lines are not in the `/ordo:feedback` settings list. The history file is described under Usage log and feedback.
 
 ## Project type
 
@@ -366,6 +378,8 @@ The summary of `ordo:feedback` (see below) shows, per own skill, agent and scrip
 Never logged: prompt text, agent output (apart from one verdict word), error text, the reason of a denial, permission suggestions, command text, script arguments, the interrupt flag itself (only the result `aborted` is written), code, file names (other than the name of an own script), paths, project names, the session ID, the agent ID, the tool input, and the names of skills, agents and scripts that are not the plugin's own.
 
 Lines older than 90 days are removed the next time a line is written, and the summary ignores them. To read the log, open it with any editor or `cat`, or say `show my usage` (the `ordo:feedback` skill prints the summary). To clear it, ask the `ordo:feedback` skill in words (for example "clear my usage log"): it shows the path, the line count and the period, and deletes only that file after your yes. To turn logging off, set the line `ordo usage_log: off` in your project `CLAUDE.md` or in `~/.claude/CLAUDE.md` (the skill shows you the line; it edits no `CLAUDE.md`); the existing file stays until you clear it. The hooks make no network call and spawn no process; they fail open and print nothing.
+
+Estimate history. With `usage_log` on, one more file is written next to the usage log: `~/.config/ordo/estimates.jsonl`, one line per finished Tier 1 or Tier 2 task (accepted, or closed by you; not an aborted one), holding the difficulty (`normal` or `hard`), the tier, the estimate and the actual for rounds, seconds and tokens, and money when every helper had a price or a reported cost, plus the time. It holds numbers and those words only: no task text, file names, paths or project name. The script `plugins/ordo/skills/workflow/estimates.py` writes it from checked values (anything else is refused), the file is mode 600, and lines older than 90 days are removed each time a line is appended. With `usage_log` off or unset the file is not created or changed. Before each estimate the architect reads the file whenever it exists, whatever `usage_log` says, and bases its figures on the pairs in it. A failure to write it never stops the task. It is not part of the usage log: "clear my usage log" does not delete it, `ordo:feedback` does not show it, and `usage.jsonl` keeps its own fields. To delete it, remove it by hand: `rm ~/.config/ordo/estimates.jsonl`.
 
 `/ordo:feedback` runs only when you start it (nothing in the plugin starts it for you). It asks three plain questions (what happened, what you expected, anything else), builds a report with the labels of the bug template, adds the list of all 13 switches and the 14 value settings with their level (`project`, `global` or `default`; never a file path; whether or not `usage_log` is on), adds a usage summary when `usage_log` is on (you can drop it), removes paths, e-mail addresses and the terms of `~/.config/ordo/private-terms.txt` (best effort), prints the full text and sends nothing until you answer yes to that exact text. A GitHub issue is public and permanent. After a yes it sends with `gh issue create` when `gh` is installed, otherwise it prints the text and the new-issue link for you to paste. The repository address is read from the `repository` field of `plugin.json` (`https://github.com/gfarkas-ep/ordo`); when that field is not set, nothing is sent and the text is only printed. "Show my usage" prints the summary and sends nothing.
 

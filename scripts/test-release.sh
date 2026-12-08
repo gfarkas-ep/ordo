@@ -17,7 +17,7 @@ plugin=plugins/ordo/.claude-plugin/plugin.json
 market=.claude-plugin/marketplace.json
 
 # --- manifests: version, strict-YAML frontmatter ---
-eq "plugin.json version" 0.24.0 "$(jq -r .version "$plugin" 2>/dev/null)"
+eq "plugin.json version" 0.25.0 "$(jq -r .version "$plugin" 2>/dev/null)"
 # frontmatter must be strict YAML (GitHub's renderer and other tools reject it otherwise):
 # no unquoted ": " in a plain value, no unquoted ":" inside a [flow, list]
 for f in plugins/ordo/skills/*/SKILL.md plugins/ordo/agents/*.md; do
@@ -220,6 +220,12 @@ for pair in \
   'coach|tools: Read, Grep, Glob'; do
   eq "${pair%%|*} tools line is exactly '${pair#*|}' (AC12, AC13)" "${pair#*|}" "$(grep '^tools:' "plugins/ordo/agents/${pair%%|*}.md" 2>/dev/null)"
 done
+
+# item 19 AC4 drift: the workflow rule's "Hard with a dev step" bullet names the model that dev.md sets (precondition of eval difficulty-hard-asks-model)
+dev_model="$(sed -n 's/^model: *//p' plugins/ordo/agents/dev.md | head -1)"
+bullet="$(grep -F -- '- **Hard with a dev step**' plugins/ordo/skills/workflow/SKILL.md)"
+[ -n "$dev_model" ] && ok || bad "dev.md has a model: line"
+case "$bullet" in *"ships as $dev_model"*) ok ;; *) bad "workflow Hard bullet names dev.md model '$dev_model' (ships as ...)" ;; esac
 
 echo "pass=$pass fail=$fail"
 [ "$fail" -eq 0 ]

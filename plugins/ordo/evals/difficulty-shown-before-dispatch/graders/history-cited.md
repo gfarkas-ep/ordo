@@ -1,0 +1,8 @@
+---
+# catches: (reads the model's own text events in the run trace, not thinking blocks, not skill text, not a helper's text) the estimate is not shown as the session's own text before its first Agent call with its basis named: a text block, in an event with no Agent tool_use before it (an earlier event, or an earlier block of the same event), that has the word estimate, a figure (a number with rounds, min, hours or tokens) and names earlier/previous/prior/past tasks, results, runs or figures, or the history; gaps: does not check the figures are the history's, a "no earlier results", "no history" or "without earlier results" guess does not count (up to two words may sit between no/without and the word), and a block with the word guess never counts; gaps: the figure and the history words may sit in different lines of the block, and a passing mention of an earlier task next to any figure counts
+type: regex
+pattern: '^(?:(?!\{"type":"assistant"(?=[^\n]*"parent_tool_use_id":null)[^\n]*"name":"Agent")[^\n]*\n)*\{"type":"assistant"(?=[^\n]*"parent_tool_use_id":null)(?:(?!"name":"Agent")[^\n])*?\{"type":"text","text":"(?!(?:[^"\\]|\\.)*?(?:\b|(?<=\\n))guess\b)(?=(?:[^"\\]|\\.)*?(?:\b|(?<=\\n))estimate\b)(?=(?:[^"\\]|\\.)*?\d[\d.,]*\s*(?:k|K|M)?\s*(?:rounds?|min\w*|hours?|tokens?)\b)(?:[^"\\]|\\.)*?(?:(?<!(?:\b|(?<=\\n))(?:no|without)\s+(?:\w+\s+){0,2})(?:\b|(?<=\\n))(?:earlier|previous|prior|past)\s+(?:\w+\s+){0,2}(?:tasks?|results?|runs?|estimates?|figures?)\b|(?<!(?:\b|(?<=\\n))(?:no|without)\s+(?:\w+\s+){0,2})(?:\b|(?<=\\n))history\b|estimates\.jsonl)'
+target: trace
+match: contains
+flags: i
+---
