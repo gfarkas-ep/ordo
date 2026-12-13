@@ -1,5 +1,6 @@
 {
-  "description": "Hard-denies git rebase, pull --rebase, force pushes and recursive rm of / or home in Bash; prints the workflow line and the ROADMAP.md current goal at session start, and a notice for each invalid value-setting line; writes a local usage log only when `ordo usage_log: on` (see README).",
+  "description": "Hard-denies git rebase, pull --rebase, force pushes and recursive rm of / or home in Bash; prints the workflow line and the ROADMAP.md current goal at session start, and a notice for each invalid value-setting line; writes a local usage log only when `ordo usage_log: on` (see README); a mod draws the ordo badge under the status line.",
+  "modules": ["./badge.mjs"],
   "hooks": {
     "PreToolUse": [
       {

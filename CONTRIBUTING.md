@@ -32,6 +32,7 @@ All free: they read repo files or fixtures only and make no model call.
 - `scripts/test-guard-bash.sh`: the Bash guard hook, stdin samples only.
 - `scripts/test-goal-hook.sh`: the SessionStart goal hook.
 - `scripts/test-settings-hook.sh`: the SessionStart hook that reports invalid value-setting lines.
+- `scripts/test-badge.sh`: the badge mod, a row under the status line (`badge-state.mjs` logic and the `modules` entry in `hooks.json`); needs `node`.
 - `scripts/test-stall-check.sh`: the helper watch script `plugins/ordo/skills/workflow/stall-check.sh`. A live run of a hung helper is not part of the tests.
 - `scripts/test-eval-plan-graders.sh`, `scripts/test-run-eval-suite.sh`: the eval tooling below.
 - `scripts/test-ci-workflow.sh`: the CI workflow.

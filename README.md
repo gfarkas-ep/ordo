@@ -323,6 +323,18 @@ The plugin also registers a SessionStart hook (matcher `startup|resume|compact`,
 
 Apart from the `ordo: switched off:` line (see Switches), it prints only the workflow line when there is no `ROADMAP.md`, when it is unreadable or not UTF-8, or when the section is missing or empty. It fails open: any error means no output beyond the workflow line and the `ordo: switched off:` line (or nothing if even that cannot print), exit 0, nothing on stderr.
 
+## Badge
+
+A row under your status line reads `ordo` when the main session has loaded the `ordo:workflow` skill, and `ordo: not loaded` otherwise. It shows nothing else: no tier, no goal. Your own status line output is drawn unchanged, and the row is added under it. It shows in the terminal only, and is not drawn when no row is spare under the status line (Claude Code's `maxRows` for it leaves none).
+
+- A load by the Skill tool counts, and so does a typed `/ordo:workflow`. A subagent's Skill tool call does not count, and neither does a failed or denied load.
+- Limit: a subagent that has `ordo:workflow` preloaded (in its agent definition) looks like a typed load to the badge, because the event names no agent. It counts as a load.
+- `/clear`, `/resume` and `/branch` reset the row to `ordo: not loaded` until the skill loads again. Compaction does not reset it.
+- It works from Claude Code 2.1.346 (the current version) on. Older versions are not supported or tested.
+- It is an ordo "mod" (`plugins/ordo/hooks/badge.mjs`, registered under `modules` in `hooks.json`). A mod runs with your user permissions; this one reads and writes no files and makes no network calls.
+- It has no `CLAUDE.md` switch. Turn it off through `/plugin` (disable the plugin) or with `disableAllHooks`.
+- It does not change your status line's own text (where Caveman's badge, for example, shows); it only adds its row under it.
+
 ## Usage log and feedback
 
 Both are opt-in and local. `usage_log` is never named in the `ordo: switched off:` line. Nothing leaves your machine unless you read the exact text and say yes.
