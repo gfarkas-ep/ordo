@@ -525,31 +525,54 @@ for _ in $(seq 50); do fire "$(tp PreToolUse Bash '{"command":"ls"}')"; done
 e=$(python3 -c 'import time;print(time.time())')
 ms=$(python3 -c "print(round(($e - $s) * 1000 / 50))")
 quiet && [ ! -e "$LOG" ] && [ "$ms" -lt 400 ] && pass "plain Bash payload: no line, silent, $ms ms per run (50 runs, includes fire overhead)" || fail "plain bash timing/silence ($ms ms)"
-# usage_log off (the default) exits at once: the hooks.json command, run through sh -c, costs under 1.5 times a bare
-# `python3 -c pass` (ratio of the medians of 20 interleaved pairs; spec 2026-12-08 AC19). A ratio, not a fixed number of
-# ms, because the cost over bare python3 grows on a slower CPU while the ratio holds (measured 1.3; 1.7 before the fix).
+# usage_log off (the default) exits at once (spec 2026-12-08 AC19), checked by the work it does, not by its time: the
+# hooks.json command, run through sh -c with python's import trace on, exits 0, prints nothing, creates, changes or
+# deletes no file in HOME or the project, and imports no module beyond those python3 loads at startup, json, os, re, stat, sys
+# and time with their dependencies, guard_bash and goal_context. Both stdlib sets come from python3 itself on this
+# machine. No timing: the cost over a bare python3 is a fixed few ms, so a ratio to bare python3 depends on how fast
+# the machine starts python (1.3 on macOS, 2.3 to 2.9 on Linux with the same hook).
 clear_switches; reset_log
-off_ratio=$(python3 -I - "$root/plugins/ordo" "$proj" <<'PY'
-import json, os, subprocess, sys, time
-root, cwd = sys.argv[1], sys.argv[2]
+if off_res=$(python3 -I - "$root/plugins/ordo" "$proj" "$HOME" <<'PY'
+import json, os, re, subprocess, sys
+root, cwd, home = sys.argv[1:4]
 hooks = json.load(open(os.path.join(root, "hooks", "hooks.json")))
 cmd = next(h["command"] for g in hooks["hooks"]["PreToolUse"] for h in g["hooks"] if "usage_log.py" in h["command"])
-env = dict(os.environ, CLAUDE_PLUGIN_ROOT=root)
+env = dict(os.environ, CLAUDE_PLUGIN_ROOT=root, PYTHONPROFILEIMPORTTIME="1")
 payload = json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "ls"},
                       "cwd": cwd, "session_id": "s"}).encode()
-def ms(c):
-    s = time.perf_counter()
-    r = subprocess.run(["sh", "-c", c], input=payload, env=env, cwd=cwd, capture_output=True)
-    assert r.returncode == 0 and not r.stdout and not r.stderr
-    return (time.perf_counter() - s) * 1000
-ms(cmd); ms("python3 -c pass")
-hook, bare = [], []
-for _ in range(20):
-    hook.append(ms(cmd)); bare.append(ms("python3 -c pass"))
-print(round(sorted(hook)[10] / sorted(bare)[10], 2))
+MOD = re.compile(r"import time:\s*\d+\s*\|\s*\d+\s*\|\s*(\S+)\s*$")
+def run(c, stdin=b""):
+    r = subprocess.run(["sh", "-c", c], input=stdin, env=env, cwd=cwd, capture_output=True)
+    err = r.stderr.decode(errors="replace").splitlines()
+    return r, {m.group(1) for m in map(MOD.match, err) if m}, [x for x in err if not x.startswith("import time:")]
+def tree():  # HOME, the project and every path under them with mtime and size: a rewrite of an old file shows too
+    paths = [home, cwd] + [os.path.join(d, n) for t in (home, cwd) for d, ds, fs in os.walk(t) for n in ds + fs]
+    return {p: (os.lstat(p).st_mtime_ns, os.lstat(p).st_size) for p in paths}
+_, bare, _ = run("python3 -c pass")
+_, base, _ = run("python3 -c \"import json, os, re, stat, sys, time\"")
+allowed = bare | base | {"guard_bash", "goal_context"}
+before = tree()
+r, mods, other = run(cmd, payload)
+problems = []
+if r.returncode:
+    problems.append("exit %d" % r.returncode)
+if r.stdout:
+    problems.append("stdout %r" % r.stdout[:80])
+if other:
+    problems.append("stderr %r" % other[:3])
+after = tree()
+changed = sorted(p for p in before.keys() | after.keys() if before.get(p) != after.get(p))
+if changed:
+    problems.append("created, changed or deleted %s" % " ".join(
+        p + (" (deleted)" if p not in after else "") for p in changed))
+if not (bare and mods):
+    problems.append("no import trace (bare %d, hook %d modules)" % (len(bare), len(mods)))
+if mods - allowed:
+    problems.append("imports beyond the allow-list: %s" % " ".join(sorted(mods - allowed)))
+print("; ".join(problems) or "%d modules imported, all allowed" % len(mods))
+sys.exit(1 if problems else 0)
 PY
-) || off_ratio=error
-if [ ! -e "$HOME/.config" ] && python3 -c "import sys;sys.exit(0 if float(sys.argv[1]) < 1.5 else 1)" "$off_ratio" 2>/dev/null; then pass "AC19 usage_log off: hooks.json command exits at once ($off_ratio times a bare python3, medians of 20)"; else fail "AC19 usage_log off costs $off_ratio times a bare python3 (want < 1.5)"; fi
+); then pass "AC19 usage_log off: hooks.json command exits 0, silent, creates, changes or deletes no file, imports nothing beyond python startup, json/os/re/stat/sys/time, guard_bash, goal_context ($off_res)"; else fail "AC19 usage_log off: ${off_res:-check script failed}"; fi
 set_proj 'ordo usage_log: on\nordo qa_check: off\n'
 res=$(reset_log; for ev in PreToolUse PermissionRequest PermissionDenied PostToolUse PostToolUseFailure; do fire "$(tp "$ev" Bash "$SC")"; fire "$(tp "$ev" Skill "$SK")"; done; validate_log "$LOG") && pass "call, ask, denied and script lines pass the allowed-key validator ($res)" || fail "call-family validator: $res"
 
