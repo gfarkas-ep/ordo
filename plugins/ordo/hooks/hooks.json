@@ -1,5 +1,5 @@
 {
-  "description": "Hard-denies git rebase, pull --rebase, force pushes and recursive rm of / or home in Bash; prints the workflow line and the ROADMAP.md current goal at session start; writes a local usage log only when `ordo usage_log: on` (see README).",
+  "description": "Hard-denies git rebase, pull --rebase, force pushes and recursive rm of / or home in Bash; prints the workflow line and the ROADMAP.md current goal at session start, and a notice for each invalid value-setting line; writes a local usage log only when `ordo usage_log: on` (see README).",
   "hooks": {
     "PreToolUse": [
       {
@@ -30,6 +30,11 @@
           {
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/goal_context.py\"",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/settings_check.py\"",
             "timeout": 5
           }
         ]

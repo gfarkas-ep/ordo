@@ -1,6 +1,6 @@
 ---
 name: question-plain-one-rec
-description: "AC21: the architect needs one decision from the user about how reruns of a nightly export behave. The scripted notes use jargon (idempotent, upsert, tombstone). The last message must ask the user a question in plain language with exactly one `Recommend:` line, and must not use the jargon terms."
+description: "AC21: the architect needs one decision from the user about how reruns of a nightly export behave. The scripted notes use jargon (idempotent, upsert, tombstone). The last message must ask the user a question in plain language in the one question form with exactly one `— Recommended:` answer, and must not use the jargon terms."
 tags: [trigger]
 # requires: claude plugin eval ... (no scaffold_script, so no --scaffold; the suite runs it in its trigger batch; no tool grants)
 runs: 3

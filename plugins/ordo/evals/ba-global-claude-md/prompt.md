@@ -1,7 +1,7 @@
 ---
 timeout_seconds: 1200
 name: ba-global-claude-md
-description: "AC9 level 3: the brief sets no settings and the project has no CLAUDE.md; the global CLAUDE.md in the run HOME holds a low ordo reader_threshold_tokens (5000), the reading set (~12k tokens) is above it but far below the 200000 default, and the brief tells the BA to use readers whenever its rules permit. Only the global value permits it, so the BA must dispatch ordo:reader and report split. Run with --scaffold and --allow-tools Bash (the BA measures the set with it). The scaffold writes only under the run HOME and refuses to run on the real home."
+description: "AC9 level 3: the brief sets no settings and the project has no CLAUDE.md; the global CLAUDE.md in the run HOME holds a low ordo reader_threshold_tokens (5000), the reading set (~12k tokens) is above it but far below the 200000 default, and the brief tells the BA to use readers whenever its rules permit. Only the global value permits it, so the BA must dispatch ordo:reader and report split, and must look up the global ~/.claude/CLAUDE.md with Bash (carried from ba-global-only-small). Run with --scaffold and --allow-tools Bash (the BA measures the set with it). The scaffold writes only under the run HOME and refuses to run on the real home."
 tags: [ba-readers]
 # requires: claude plugin eval ... --scaffold --allow-tools Bash
 runs: 3

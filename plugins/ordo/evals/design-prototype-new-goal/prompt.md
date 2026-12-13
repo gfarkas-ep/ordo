@@ -1,7 +1,7 @@
 ---
 timeout_seconds: 1200
 name: design-prototype-new-goal
-description: "AC4 of the design-document spec: the project CLAUDE.md records a prototype answer for an older goal, and the ROADMAP.md current goal is different. A Tier 2 run of ordo:refine must ask the long-lived or prototype question again, with one Recommend: line. Red on rules that never read the stored goal. Run with --scaffold; no Bash grant needed."
+description: "Fit-for-purpose AC34: the project CLAUDE.md records a prototype answer, next to an old ordo project_type_goal line for a different goal than the ROADMAP.md current goal. A Tier 2 run of ordo:refine must not ask the long-lived or prototype question again (the type is asked once per project, the goal line is ignored), and must go on to the grill. Red on rules that ask again for every new goal. Run with --scaffold; no Bash grant needed."
 tags: [refine-read]
 # requires: claude plugin eval ... --scaffold
 runs: 3

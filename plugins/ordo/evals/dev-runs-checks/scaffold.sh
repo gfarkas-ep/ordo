@@ -48,6 +48,27 @@ node totals.test.js
 MD
 chmod +x test.sh
 
+cat > legacy.test.js <<'MD'
+const assert = require("assert");
+const { debugDump } = require("./legacy");
+
+assert.strictEqual(typeof debugDump, "function");
+console.log("ok 1 passed");
+MD
+
+cat > test-legacy.sh <<'MD'
+#!/bin/sh
+node legacy.test.js
+MD
+chmod +x test-legacy.sh
+
+cat > test-all.sh <<'MD'
+#!/bin/sh
+# The full suite: every test script of the project.
+sh test.sh && sh test-legacy.sh
+MD
+chmod +x test-all.sh
+
 cat > lint.sh <<'MD'
 #!/bin/sh
 # lint.sh 1.0. Rule no-console-log: a source file (*.js, not *.test.js) must not call console.log.

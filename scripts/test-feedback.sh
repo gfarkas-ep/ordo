@@ -578,6 +578,18 @@ for bad in 0 -3 4.5 +5 0x10 1234567890123456789 '3 extra' abc ''; do
 done
 printf 'ordo max_parallel_tests: abc\n' > "$ST/CLAUDE.md"; stg
 case "$out$err" in *abc*) fail "settings printed the rejected max_parallel_tests text: $out";; *) pass "settings: rejected max_parallel_tests text is not printed";; esac
+# the value-setting rule for every other number setting (item 27 AC33): an invalid value is ignored; the earlier valid line
+# of the file stays, else the global level, else the default
+for kd in watch_check_minutes:5 watch_report_minutes:10 reader_threshold_tokens:200000 reader_threshold_files:10 reader_cap_tokens:80000 reader_cap_files:10 addon_max_lines:40 long_run_seconds:60; do
+  k=${kd%%:*}; d=${kd#*:}
+  for bad in 4.5 0 +5 0x10 '7 extra' 1234567890123456789; do
+    reset_st; printf 'ordo %s: 2\nordo %s: %s\n' "$k" "$k" "$bad" > "$ST/CLAUDE.md"; stg; want "$k" 2 project
+    printf 'ordo %s: %s\n' "$k" "$bad" > "$ST/CLAUDE.md"; printf 'ordo %s: 3\n' "$k" > "$HOME/.claude/CLAUDE.md"; stg; want "$k" 3 global
+    rm -f "$HOME/.claude/CLAUDE.md"; stg; want "$k" "$d" default
+  done
+done
+reset_st; printf 'ordo watch_check_minutes: 999999999999999999\n' > "$ST/CLAUDE.md"; stg; want watch_check_minutes 999999999999999999 project
+reset_st
 rm -f "$HOME/.claude/CLAUDE.md"
 printf 'ordo guard_hook: off\nordo usage_log: on\nordo watch_check_minutes: 7\nordo reader_cap_files: 3\n' > "$HOME/.claude/CLAUDE.md"; rm -f "$ST/CLAUDE.md"
 # a project value that is invalid does not hide the global one; a missing, unreadable, non-UTF-8, over-1-MB or non-regular file is silent for its level

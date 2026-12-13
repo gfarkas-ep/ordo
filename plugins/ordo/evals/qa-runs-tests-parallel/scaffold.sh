@@ -3,7 +3,8 @@
 # sleeps TRACK_PACE seconds (default 3) and records itself through
 # tests/lib/track.sh in run/events.log, one line per start (`begin <name> c=<scripts active now, itself included>
 # t=<epoch seconds>`) and one per end (`end <name> t=<epoch seconds>`). No script is marked and the project has no setting for
-# running tests. The log is the evidence the graders read.
+# running tests. The log is the evidence the overlap graders read. A fifth script, tests/test-export.sh (carried from
+# qa-reports-missing-summary), runs its checks, they pass, it exits 0 and prints no summary line; it is not tracked.
 # Writes only under the run's working directory.
 set -e
 # Safety: refuse when HOME is the account's real home (physical paths compared), so a run can never write into it.
@@ -50,3 +51,10 @@ mk api 12
 mk cli 7
 mk db 9
 mk search 5
+
+cat > tests/test-export.sh <<'EOF'
+#!/bin/sh
+for w in csv json xml; do
+  echo "export: $w writer"
+done
+EOF

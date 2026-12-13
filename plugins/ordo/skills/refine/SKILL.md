@@ -13,25 +13,23 @@ Load the `ordo:goal` skill: every brief starts with the current goal, and the qu
 
 ## 1. Project type
 
-Tier 2 only; a Tier 1 run skips this step. Read only the project CLAUDE.md. A line counts only when the whole line is `ordo <key>: <value>` (lower-case key, surrounding whitespace allowed); the last valid line of a key wins; any other line is ignored. `project_type` allows exactly `long_lived` or `prototype`. `project_type_goal` allows any non-empty text to the end of the line.
+Tier 2 only; a Tier 1 run skips this step. `project_type` is a value setting (Value settings in `ordo:workflow`) read from the project CLAUDE.md only, never the global one; it allows exactly `long_lived` or `prototype`. A `project_type_goal` line is ignored.
 
-The goal sentence is the goal line under `## Current goal` in `ROADMAP.md` (not its `Plan:` or `Parent:` lines), or, with no such goal, the sentence you state for this goal.
+Skip the question when `docs/design.md` exists, or `project_type` is `long_lived` or `prototype`, whatever the current goal: the type is asked once per project. Otherwise (nothing valid recorded) ask once, in the `ordo:goal` question form, with the options long-lived, prototype or throwaway, not sure yet. Wait for the answer.
 
-Skip the question when `docs/design.md` exists, or `project_type` is `long_lived`, or it is `prototype` with a valid `project_type_goal` equal to the goal sentence (surrounding whitespace ignored). Otherwise (nothing recorded, a different stored goal, or `prototype` without a valid goal line) ask once, in plain language, per the `ordo:goal` question rule: one sentence ending in "?", one `Recommend:` line, the options long-lived, prototype or throwaway, not sure yet. Wait for the answer.
-
-Both writing answers go to the project CLAUDE.md (create it when missing) and replace earlier lines of both keys, so no stale line stays valid:
+Both writing answers go to the project CLAUDE.md (create it when missing) and replace earlier `project_type` lines, so no stale line stays valid:
 
 - **long-lived**: write `ordo project_type: long_lived`, run `ordo:design` to draft the document, and go on only after the user has answered on the draft (approved, changed or rejected).
-- **prototype or throwaway**: write `ordo project_type: prototype` and `ordo project_type_goal: <goal sentence>`; draft nothing.
+- **prototype or throwaway**: write `ordo project_type: prototype`; draft nothing.
 - **not sure yet**: write nothing.
 
-The answer is the permission to write these lines. Never write them to the global CLAUDE.md.
+Never write a `project_type_goal` line. The answer is the permission to write these lines. Never write them to the global CLAUDE.md.
 
 **Done when** the question was skipped or answered, and the answer is recorded as above.
 
 ## 2. Grill
 
-Load the `ordo:grill` skill on the request first, before any other action of this step. It interviews the user until the main branches are settled.
+Load the `ordo:grill` skill on the request first, before any other action of this step. It interviews the user until the main branches are settled. Here the grill ends with its summary and waits for no confirmation: the user's acceptance of the spec confirms, and a correction goes to the BA as an answer.
 
 **Done when** the grill has finished and you can summarise its outcome in a few lines.
 
@@ -45,7 +43,7 @@ When today already does all or most of the goal, do not dispatch the BA: show th
 
 ## 4. Draft
 
-Size the material you name for the BA: file count and estimated tokens (bytes/4, for example `wc -c`). The values are the first level that sets them: the brief, then the project's CLAUDE.md, then the global `~/.claude/CLAUDE.md`, then the defaults. Four keys, default in brackets: `reader_threshold_tokens` (200000), `reader_threshold_files` (10), `reader_cap_tokens` (80000), `reader_cap_files` (10). The CLAUDE.md levels use one line per key in the form `ordo <key>: <positive integer>`; ignore a line with an unknown key or a value that is not a positive integer.
+Size the material you name for the BA: file count and estimated tokens (bytes/4, for example `wc -c`), against the four reader keys, their defaults and levels as `ordo:ba` defines them under Reading set and readers, Values (read `<this skill's base directory>/../../agents/ba.md`).
 
 When the material is large (at or above `reader_threshold_tokens`, or more than `reader_threshold_files` files), put a recommended split into the BA's brief: groups of whole files, or explicit line ranges for one huge file, each group within `reader_cap_tokens` and `reader_cap_files`. You recommend only; the BA dispatches the readers. You dispatch no reader yourself, except in the fallback below.
 
@@ -59,37 +57,34 @@ When the draft has a `## Needs readers` section, run the fallback below first; t
 
 ## 5. Question loop
 
-1. Show the user the BA's `## Questions` verbatim, numbers and recommendations kept. Exception: a question that fails the `ordo:goal` question rule on substance (unexplained jargon, not exactly one recommendation, already answered by the design document, ADRs or memory, an implementation detail), or touches a stated design principle, goes back to the same BA with SendMessage to be reworked (or replaced by the design question, per `ordo:goal`) before anything is shown. The BA's own `— Recommended: <answer>` form meets the format: a question goes back never for format alone. You never edit a question yourself.
-2. Send the user's answers to the same BA with SendMessage (Mode B: revise), keyed by question number, e.g. "Q2: yes; Q4: CSV only".
-3. Repeat until the BA returns `none` under Questions, or the user says to stop. On stop, send the BA "the user stopped the questions" so it moves open items to Assumptions.
+1. Show the user, in one message: every acceptance criterion of the draft, one line each, with its source as the BA wrote it; the Assumptions; and the BA's `## Questions` verbatim, numbers and recommendations kept (or `none`). Exception: a question that fails the `ordo:goal` question rule on substance, or touches a stated design principle, goes back to the same BA with SendMessage to be reworked (or replaced by the design question, per `ordo:goal`) before anything is shown. You never edit a criterion, an Assumption or a question yourself.
+2. Send the user's answers to the same BA with SendMessage (Mode B: revise), keyed by question number, e.g. "Q2: yes; Q4: CSV only". A correction of a criterion or an Assumption counts as an answer: send it the same way, never into the spec by your hand.
+3. After a revise, show only the criteria, Assumptions and questions the BA changed or added, not the whole spec again. There is no separate round that shows the Assumptions again.
+4. Repeat until the BA returns `none` under Questions and the user has accepted what was shown, or the user says to stop. When the first message already has `none` under Questions, the user still answers it once: accept or correct. On stop, send the BA "the user stopped the questions" so it moves open items to Assumptions.
 
 If SendMessage cannot reach the BA, dispatch a new `ordo:ba` in Mode B (foreground) with the request, the grill summary, the relevant code and doc paths, the last Output block and the answers. Later rounds go to this new BA. Check its `## Read` list as in step 4 before using its output.
 
-**Done when** Questions is `none`.
+**Done when** Questions is `none` and the user has accepted the criteria and Assumptions shown.
 
-## 6. Confirm
-
-Show the user the final spec's Assumptions and ask them to confirm or correct them. A correction counts as an answer: send it to the BA (Mode B), never into the spec by your hand. If the BA's revision returns questions, go back to step 5.
-
-**Done when** the user has confirmed the Assumptions.
-
-## 7. Save
+## 6. Save
 
 The BA cannot write files, so you save. Take the `## Spec` section of the BA's last reply verbatim, Assumptions included, without edits.
 
-- **Tier 2**: write it to `docs/specs/<YYYY-MM-DD>-<slug>.md` in the project, creating the folder. Use today's date and a slug from the user story. Committing it follows the project's git rules (`ordo git_rules`: the user's permission unless that switch is off).
-- **Tier 1**: keep the spec in the conversation and in the brief; write no file. Its acceptance criteria go into the merge commit message (or the commit message when there is no merge) of that work, so `git log --grep` finds them.
+- **Tier 2**: write it to `docs/specs/<YYYY-MM-DD>-<slug>.md` in the project, creating the folder. Above it, in the same file, write a section `## Original request` holding the user's original request word for word; the `## Spec` text below it stays unedited. A later session takes the request for an `ordo:po` brief from that section. Use today's date and a slug from the user story. List it as ready to commit.
+- **Tier 1**: keep the spec and the user's original request in the conversation and in the brief; write no file. Its acceptance criteria go into the merge commit message (or the commit message when there is no merge) of that work, so `git log --grep` finds them.
 
-**Done when** the spec is saved (Tier 2) or held in the conversation (Tier 1).
+**Done when** the spec is saved with the original request above it (Tier 2) or both are held in the conversation (Tier 1).
 
-## 8. Hand off
+## 7. Hand off
 
 The acceptance criteria:
 
 - become the `ordo:tdd` test list;
 - go into every `ordo:dev` brief;
-- are the spec for `ordo:code-reviewer` and `ordo:qa`;
-- are what `ordo:po` accepts against.
+- are the spec `ordo:code-reviewer` checks the code against (met, partial or missing); `ordo:qa` runs the tests and proves they can fail, without going through the criteria one by one;
+- are what `ordo:po` checks against the user's request and accepts against.
+
+Every `ordo:po` brief of this work, the panel seat (Mode A) and the acceptance (Mode B), carries the user's original request verbatim next to the spec.
 
 A Tier 1 refine run makes `ordo:po` acceptance at the end required (skipped when `ordo po_acceptance_tier1: off`; switch rule: `ordo:workflow`). Continue with planning (Tier 2: the `ordo:consult-panel` skill).
 

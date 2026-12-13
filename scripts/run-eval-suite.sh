@@ -60,19 +60,22 @@ done
 # --- coverage: every case dir in exactly one batch ---------------------------------
 tags_of() { sed -n 's/^tags: *\[\(.*\)\]$/\1/p' "$1/prompt.md" | tr -d ' ' | tr ',' ' '; }
 bad=0
+case_tags="" # one line per case with a prompt.md: "<name> <tag>...", read again by expected_cases
 for d in "$plugin"/evals/*/; do
   d=${d%/}
   [ -f "$d/prompt.md" ] || [ -f "$d/case.yaml" ] || continue
-  name=$(basename "$d")
+  name=${d##*/}
+  tags=$(tags_of "$d") || true # no prompt.md (case.yaml only): no tags, reported below
+  [ -f "$d/prompt.md" ] && case_tags="$case_tags$name $tags"$'\n'
   hits=""
   for b in "${batches[@]}"; do
-    tag=$(cut -d'|' -f2 <<<"$b")
-    for t in $(tags_of "$d"); do
+    tag=${b#*|}; tag=${tag%%|*}
+    for t in $tags; do
       [ "$t" = "$tag" ] && hits="$hits ${b%%|*}"
     done
   done
   n=$(wc -w <<<"$hits" | tr -d ' ')
-  if [ "$n" -eq 0 ]; then echo "run-eval-suite: case $name is in no batch (tags: $(tags_of "$d"))" >&2; bad=1
+  if [ "$n" -eq 0 ]; then echo "run-eval-suite: case $name is in no batch (tags: $tags)" >&2; bad=1
   elif [ "$n" -gt 1 ]; then echo "run-eval-suite: case $name is in $n batches:$hits" >&2; bad=1; fi
 done
 [ "$bad" -eq 0 ] || exit 1
@@ -81,16 +84,15 @@ wanted() { [ ${#only[@]} -eq 0 ] && return 0; local x; for x in "${only[@]}"; do
 
 # case names a batch must report (from the coverage rule: tag = batch tag; noagent = evals-noagent/)
 expected_cases() {
-  local d t b tag
+  local d t b tag n tags
   if [ "$1" = noagent ]; then
     for d in "$plugin"/evals-noagent/*/; do d=${d%/}; { [ -f "$d/prompt.md" ] || [ -f "$d/case.yaml" ]; } && basename "$d"; done
     return 0
   fi
   for b in "${batches[@]}"; do [ "${b%%|*}" = "$1" ] && tag=$(cut -d'|' -f2 <<<"$b"); done
-  for d in "$plugin"/evals/*/; do
-    d=${d%/}; [ -f "$d/prompt.md" ] || continue
-    for t in $(tags_of "$d"); do [ "$t" = "$tag" ] && basename "$d"; done
-  done
+  while read -r n tags; do
+    for t in $tags; do [ "$t" = "$tag" ] && echo "$n"; done
+  done <<<"$case_tags"
 }
 
 # --- summary -----------------------------------------------------------------------

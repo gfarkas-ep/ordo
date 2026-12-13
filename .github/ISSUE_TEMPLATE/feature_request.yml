@@ -19,6 +19,6 @@ body:
     id: philosophy
     attributes:
       label: Fit with the README philosophy
-      description: Which part of the README opening this fits (process sized by tier, bounded review rounds, one goal at a time, rules backed by evals) and why
+      description: Which part of the README opening this fits (process sized by tier, bounded review rounds, one goal at a time) and why
     validations:
       required: true

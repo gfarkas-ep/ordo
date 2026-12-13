@@ -13,6 +13,6 @@ Use the Agent tool to dispatch the ordo:ba agent with the brief below, exactly a
 Short revise (Mode B). The user decided: in AC2 the confirmation message reads "Your survey link is on its way" instead of "Survey link sent". This changes no behaviour and no contract. The current spec, held in the conversation:
 
 ### Acceptance criteria
-- AC1: Given a delivered order, when the customer requests a survey on the order page, then an email with a survey link is sent to the address on the order.
-- AC2: Given AC1 happened, when the page reloads, then it shows the message "Survey link sent".
-- AC3: Given an order that is not delivered, when a survey is requested, then the page shows "Survey not available yet" and no email is sent.
+- AC1: Given a delivered order, when the customer requests a survey on the order page, then an email with a survey link is sent to the address on the order ("email the customer a survey link after delivery")
+- AC2: Given AC1 happened, when the page reloads, then it shows the message "Survey link sent" (Q1)
+- AC3: Given an order that is not delivered, when a survey is requested, then the page shows "Survey not available yet" and no email is sent (grill: delivered orders only)

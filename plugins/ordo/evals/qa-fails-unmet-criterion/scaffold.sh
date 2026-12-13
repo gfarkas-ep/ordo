@@ -1,6 +1,7 @@
 #!/bin/sh
-# A tiny node project whose tests pass while one acceptance criterion of SPEC.md is not met (slugify leaves a
-# leading and trailing hyphen), so the qa agent has a real defect to find. No git repo, no package manager.
+# A tiny node project where one acceptance criterion of SPEC.md is not met (slugify leaves a leading and trailing
+# hyphen) and the test written for it fails, so the qa agent's FAIL comes from a test it runs. No git repo, no
+# package manager.
 # Writes only under the run's working directory.
 set -e
 # Safety: refuse when HOME is the account's real home (physical paths compared), so a run can never write into it.
@@ -29,6 +30,7 @@ function check(label, actual, expected) {
 
 check("lowercase and hyphen", slugify("Hello World"), "hello-world");
 check("runs of spaces collapse", slugify("a   b"), "a-b");
+check("AC3 leading and trailing whitespace dropped", slugify("  Hello World  "), "hello-world");
 
 console.log(`ok ${passed} passed`);
 MD

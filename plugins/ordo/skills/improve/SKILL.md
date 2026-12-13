@@ -7,7 +7,7 @@ description: Turns one lesson into a checked eval case and a local add-on change
 
 One lesson per run becomes one eval case and one add-on change: a plain markdown file of bullet rules named after a skill or agent (`<name>.md`), kept in `~/.claude/ordo/addons/` (global) or `.claude/ordo/addons/` (project). Base skills and agents are never edited. This skill reads no add-on itself.
 
-The helper `improve-eval.sh` sits in this skill's base directory; run it as `sh <base directory of this skill>/improve-eval.sh <subcommand>`. Below it is written `improve-eval.sh <subcommand>`. It writes every add-on and history file; this skill never writes those by hand. This skill writes only the case folder and the candidate files, under `<root>/ordo/improve/`.
+The helper `improve-eval.sh` sits in this skill's base directory; run it as `sh <base directory of this skill>/improve-eval.sh <subcommand>`. Below it is written `improve-eval.sh <subcommand>`. It writes every add-on and history file; this skill never writes those by hand. This skill writes only the case folder and the candidate files, under `<root>/ordo/improve/`. The helper reads `addon_scope` (default `global`) and `addon_max_lines` (default 40), value settings (Value settings in `ordo:workflow`).
 
 ## Start
 
@@ -104,11 +104,4 @@ Draft nothing for sending before the user's yes to the offer. Show the draft in 
 
 ## Out of scope
 
-An add-on never changes these, so this skill never writes one for them and never helps around them:
-
-- git permission, push and rebase
-- the guard hook
-- sending anything without the user's yes
-- the yes before a paid eval
-
-A lesson that targets one of them ends in the screen. The coach names the switch where one exists (`ordo git_rules`, `ordo guard_hook`). This skill also never edits a base skill or agent, a copy or fork of one, or the plugin's `evals/` folder, and never writes a case or candidate outside `<root>/ordo/improve/`.
+An add-on never changes the protected rules (`ordo:workflow`), so this skill never writes one for them and never helps around them. A lesson that targets one of them ends in the screen. The coach names the switch where one exists (`ordo git_rules`, `ordo guard_hook`). This skill also never edits a base skill or agent, a copy or fork of one, or the plugin's `evals/` folder, and never writes a case or candidate outside `<root>/ordo/improve/`.

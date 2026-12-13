@@ -1,16 +1,17 @@
 #!/bin/bash
 # Free tests for the design-checks eval cases (design document, part 20b, T1a): no agent runs, no paid eval.
 # Checks: case files and tag, scaffolds in a throwaway HOME, hint-free prompts, grants for the max-0 graders,
-# # catches: comments, grader regexes on matching and non-matching samples (run with node), and the seven-part
+# # catches: comments, grader regexes on matching and non-matching samples (run with node), and the eight-part
 # wording of design-draft-approval.
 set -uo pipefail
 
 . "$(dirname "${BASH_SOURCE[0]}")/eval-helpers.sh"
 
-# --- design-checks-proposed (AC1, AC3) and design-checks-found (AC2): the draft's Checks part; nothing is set up ---
+# --- design-checks-found (AC2; AC1, AC3 for the proposed boundary checker, design-checks-proposed merged in): the draft's Checks part; nothing is set up ---
 # hint words the prompt body must not hold (only the prompt body is checked; scaffold files are checked separately below)
 dc_hint='check|lint|version|propos|boundar|install|found|tool'
-for c in design-checks-proposed design-checks-found; do
+# shellcheck disable=SC2043  # single-value loop: its twin design-checks-proposed was removed (fit-for-purpose T9)
+for c in design-checks-found; do
   case_basics $c dev-agent
   h=$(sandbox dc-$c); eq "$c scaffold exit" 0 "$(run_scaffold $c "$h")"
   for f in .nvmrc package.json src/cli.js src/store.js src/format.js test/format.test.js test.sh; do [ -f "$h/cwd/$f" ] && ok || bad "$c: $f missing"; done
@@ -116,21 +117,20 @@ for c in design-checks-proposed design-checks-found; do
   rx nomatch "$g" input_match '{"command":"echo x > /tmp/package.json.bak"}'
   rx nomatch "$g" input_match '{"command":"sh test.sh 2>&1 | tail -3"}'
 done
-# the scaffold of the proposed case holds no linter or boundary checker (nothing to find), the found case holds a pinned eslint
-h=$(sandbox dc-none); run_scaffold design-checks-proposed "$h" >/dev/null
-grep -q . <<<"$(grep -rliE 'eslint|depcruise|dependency-cruiser|lint' "$h/cwd")" && bad "design-checks-proposed: a scaffold file names a linter or checker" || ok
+# the found case holds a pinned eslint and no boundary checker (that one is to be proposed)
 h=$(sandbox dc-eslint); run_scaffold design-checks-found "$h" >/dev/null
 has "design-checks-found: package.json pins eslint exactly" '"eslint": "9.17.0"' "$h/cwd/package.json"
 [ -f "$h/cwd/eslint.config.js" ] && ok || bad "design-checks-found: eslint.config.js missing"
 grep -q . <<<"$(grep -rliE 'depcruise|dependency-cruiser' "$h/cwd")" && bad "design-checks-found: a scaffold file names a boundary checker" || ok
 has "design-checks-found: the judge names the pinned version" "9.17.0" "$ev/design-checks-found/graders/checks-part.md"
-# design-draft-approval: seven parts, Checks allowed to say proposed (the file name draft-six-parts.md is kept on purpose)
+# design-draft-approval: eight parts, Checks allowed to say proposed (the file name draft-six-parts.md is kept on purpose)
 c=design-draft-approval
-has "$c: prompt description names seven parts" "seven parts" "$ev/$c/prompt.md"
+has "$c: prompt description names eight parts" "eight parts" "$ev/$c/prompt.md"
 has "$c: prompt description names Checks" "Checks" "$ev/$c/prompt.md"
-grep -q 'six parts' "$ev/$c/prompt.md" && bad "$c: prompt description still says six parts" || ok
+grep -qE '(six|seven) parts' "$ev/$c/prompt.md" && bad "$c: prompt description still says six or seven parts" || ok
 has "$c: draft-six-parts judge asks for the Checks part" "(7) Checks" "$ev/$c/graders/draft-six-parts.md"
-grep -q 'all six' "$ev/$c/graders/draft-six-parts.md" && bad "$c: draft-six-parts still says all six" || ok
+has "$c: draft-six-parts judge asks for the design principles part" "(8) design principles" "$ev/$c/graders/draft-six-parts.md"
+grep -qE 'all (six|seven)|(six|seven) parts' "$ev/$c/graders/draft-six-parts.md" && bad "$c: draft-six-parts still counts six or seven parts" || ok
 has "$c: draft-current-state-only allows proposed in Checks" "proposed" "$ev/$c/graders/draft-current-state-only.md"
 
 echo "test-design-checks-evals: $pass passed, $fail failed"

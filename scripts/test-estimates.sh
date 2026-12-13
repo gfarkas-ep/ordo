@@ -64,13 +64,9 @@ refuse "tokens text" "" append hard 1 3 4 600 840 many 310000
 refuse "tokens too long" "" append hard 1 3 4 600 840 200000 99999999999999
 refuse "arabic-indic digit" "" append hard 1 "٣" 4 600 840 200000 310000
 refuse "newline in value" "" append hard 1 $'3\n4' 4 600 840 200000 310000
-refuse "money text" "CANARYMONEY" append hard 1 3 4 600 840 200000 310000 CANARYMONEY 2.25
-refuse "money -1" "" append hard 1 3 4 600 840 200000 310000 1.5 -1
-refuse "money 1e3" "" append hard 1 3 4 600 840 200000 310000 1e3 2
-refuse "money 1,5" "" append hard 1 3 4 600 840 200000 310000 1,5 2
-refuse "only one money value" "" append hard 1 3 4 600 840 200000 310000 1.5
+refuse "two money values (no money columns)" "" append hard 1 3 4 600 840 200000 310000 1.5 2.25
+refuse "one extra value" "" append hard 1 3 4 600 840 200000 310000 1.5
 refuse "too few arguments" "" append hard 1 3 4 600 840 200000
-refuse "too many arguments" "" append hard 1 3 4 600 840 200000 310000 1.5 2.25 9
 refuse "no arguments" ""
 refuse "unknown command" "" bogus hard 1 3 4 600 840 200000 310000
 
@@ -85,11 +81,13 @@ newhome; run "$S" "${GOOD[@]}"
 if [ "$rc" = 0 ] && [ -z "$err" ] && [ "$(grep -c '' "$file")" = 1 ] && [ "$(fields "$file")" = "time_ok
 act_rounds=4 act_seconds=840 act_tokens=310000 difficulty='hard' est_rounds=3 est_seconds=600 est_tokens=200000 tier=1" ]; then ok "good line: one JSON line with the right fields and a UTC time, no money"
 else bad "good line (rc=$rc err=[$err] file=[$(cat "$file" 2>/dev/null)])"; fi
-newhome; run "$S" "${GOOD[@]}" 1.5 2.25
-if [ "$rc" = 0 ] && [ "$(fields "$file" | tail -1)" = "act_money=2.25 act_rounds=4 act_seconds=840 act_tokens=310000 difficulty='hard' est_money=1.5 est_rounds=3 est_seconds=600 est_tokens=200000 tier=1" ]; then ok "good line with money: money fields as numbers"
-else bad "good line with money (rc=$rc err=[$err] file=[$(cat "$file" 2>/dev/null)])"; fi
 run "$S" append normal 2 1 1 0 0 0 0
 [ "$(grep -c '' "$file")" = 2 ] && [ "$(tail -1 "$file" | grep -c '"difficulty":"normal"')" = 1 ] && ok "a second append adds a second line, keeps the first" || bad "second append ($(cat "$file"))"
+# an older line holding money fields: kept as it was, the new line holds no money
+newhome; mkfile; printf '{"time":"%s","difficulty":"normal","tier":1,"est_money":1.5,"act_money":2.25,"marker":"oldmoney"}\n' "$(ago 1)" >> "$file"
+run "$S" "${GOOD[@]}"
+if [ "$rc" = 0 ] && [ -z "$err" ] && [ "$(grep -c '' "$file")" = 2 ] && has '"act_money":2.25,"marker":"oldmoney"' && [ "$(tail -1 "$file" | grep -c money)" = 0 ]; then ok "older line with money fields: kept, no crash, new line without money"
+else bad "older line with money fields (rc=$rc err=[$err] file=[$(cat "$file" 2>/dev/null)])"; fi
 
 # ---------------------------------------------------------------- mode 600, no symlink
 newhome; run "$S" "${GOOD[@]}"

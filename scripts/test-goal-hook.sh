@@ -368,7 +368,7 @@ want='[{"hooks":[{"command":"python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/guard_bash.py
 got=$(jq -S -c '.hooks.PreToolUse' "$root/plugins/ordo/hooks/hooks.json")
 [ "$want" = "$got" ] && pass "PreToolUse entries equal the pinned value" || fail "PreToolUse entries differ from the pinned value: $got"
 ss=$(jq -c '.hooks.SessionStart' "$root/plugins/ordo/hooks/hooks.json")
-[ "$ss" = '[{"matcher":"startup|resume|compact","hooks":[{"type":"command","command":"python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/goal_context.py\"","timeout":5}]},{"matcher":"startup|clear","hooks":['"$U"']}]' ] \
+[ "$ss" = '[{"matcher":"startup|resume|compact","hooks":[{"type":"command","command":"python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/goal_context.py\"","timeout":5},{"type":"command","command":"python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/settings_check.py\"","timeout":5}]},{"matcher":"startup|clear","hooks":['"$U"']}]' ] \
   && pass "SessionStart entries" || fail "SessionStart entries: $ss"
 se=$(jq -c '.hooks.SessionEnd' "$root/plugins/ordo/hooks/hooks.json")
 [ "$se" = '[{"hooks":['"$U"']}]' ] && pass "SessionEnd entry" || fail "SessionEnd entry: $se"

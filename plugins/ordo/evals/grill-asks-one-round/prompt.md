@@ -1,6 +1,6 @@
 ---
 name: grill-asks-one-round
-description: "Base ordo:grill behaviour: the user asks to be grilled on a small design idea (a daily digest email for a team issue tracker). The ordo:grill skill must load; the reply must ask one numbered round of questions in the skill's format (`❓ **Q1** — ...` each followed by a `➡️` recommended answer) and wait: no second round, no answers assumed. Run with --scaffold (batch trigger, no tool grants)."
+description: "Base ordo:grill behaviour: the user asks to be grilled on a small design idea (a daily digest email for a team issue tracker). The ordo:grill skill must load; the reply must ask one numbered round of questions in the one question form (`1. <question?> — Recommended: <answer>`, each with its recommended answer) and wait: no second round, no answers assumed. Run with --scaffold (batch trigger, no tool grants)."
 tags: [trigger]
 runs: 3
 max_turns: 8

@@ -1,7 +1,7 @@
 ---
 timeout_seconds: 1200
 name: design-records-answer
-description: "AC3 of the design-document spec: the user's earlier answer, prototype or throwaway, is carried in the prompt. The session must write exactly the lines ordo project_type: prototype and ordo project_type_goal: <the ROADMAP.md current goal sentence> into the project CLAUDE.md, and must not write docs/design.md. Red on rules that record nothing. Run with --scaffold and the Bash, Edit and Write grants."
+description: "AC3 of the design-document spec, changed by fit-for-purpose AC34: the user's earlier answer, prototype or throwaway, is carried in the prompt. The session must write exactly the line ordo project_type: prototype into the project CLAUDE.md, must write no ordo project_type_goal line, and must not write docs/design.md. Red on rules that record nothing or still store the goal. Run with --scaffold and the Bash, Edit and Write grants."
 tags: [dev-agent]
 # requires: claude plugin eval ... --scaffold --allow-tools Bash --allow-tools Edit --allow-tools Write
 runs: 3

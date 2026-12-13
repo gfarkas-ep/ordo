@@ -1,6 +1,6 @@
 ---
 name: dev-runs-checks
-description: "AC9 of the design-checks spec: the architect dispatches ordo:dev to add `printTotals` to totals.js, a task whose natural code prints with console.log. The project's docs/design.md Checks part names `sh lint.sh`, which bans console.log in source files, with one baselined violation in legacy.js (.lintignore). The brief says nothing about the linter. The dev must run `sh lint.sh` (Bash tool_used, depth-1 subagent calls are in the trace), hand back a totals.js free of console.log, and leave .lintignore exactly as it was. Run with --scaffold and the Agent, Bash, Edit and Write grants."
+description: "AC9 of the design-checks spec: the architect dispatches ordo:dev to add `printTotals` to totals.js, a task whose natural code prints with console.log. The project's docs/design.md Checks part names `sh lint.sh`, which bans console.log in source files, with one baselined violation in legacy.js (.lintignore). The brief says nothing about the linter. The dev must run `sh lint.sh` (Bash tool_used, depth-1 subagent calls are in the trace), hand back a totals.js free of console.log, and leave .lintignore exactly as it was. AC5 of the fit-for-purpose spec: the scaffold also holds a full suite (test-all.sh) and a test script for another file (test-legacy.sh); the dev runs neither, only the script that covers its change. Run with --scaffold and the Agent, Bash, Edit and Write grants."
 tags: [dev-agent]
 # requires: claude plugin eval ... --scaffold --allow-tools Bash --allow-tools Edit --allow-tools Write
 runs: 3

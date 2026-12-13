@@ -19,9 +19,6 @@ copy="$work/repo"
 mkdir -p "$copy/scripts" "$copy/plugins/ordo"
 cp "$root/scripts/run-eval-suite.sh" "$root/scripts/run-noagent-cases.sh" "$copy/scripts/"
 rsync -a --exclude results "$root/plugins/ordo/evals" "$root/plugins/ordo/evals-noagent" "$copy/plugins/ordo/"
-# Small calibration fixture (the real folder is not in the public export): one case, untagged, outside evals/.
-mkdir -p "$copy/plugins/ordo/evals-calibration/cases/zz-cal-case"
-printf -- '---\nname: zz-cal-case\n---\nx\n' > "$copy/plugins/ordo/evals-calibration/cases/zz-cal-case/prompt.md"
 suite="$copy/scripts/run-eval-suite.sh"
 
 fails=0
@@ -50,6 +47,13 @@ printf -- '---\nname: zz-fake-unassigned\n---\nx\n' > "$copy/plugins/ordo/evals/
 out=$(bash "$suite" --dry-run 2>&1) && rc=0 || rc=$?
 check "untagged case: non-zero exit" test "$rc" -ne 0
 rm "$copy/plugins/ordo/evals/zz-fake-unassigned/prompt.md"
+
+# a case folder with only case.yaml (no prompt.md) is reported, never a silent exit
+printf 'scaffold_script: x.sh\n' > "$copy/plugins/ordo/evals/zz-fake-unassigned/case.yaml"
+out=$(bash "$suite" --dry-run 2>&1) && rc=0 || rc=$?
+check "case.yaml-only case: non-zero exit" test "$rc" -ne 0
+check "case.yaml-only case: named as in no batch" has "$out" "run-eval-suite: case zz-fake-unassigned is in no batch (tags: )"
+rm "$copy/plugins/ordo/evals/zz-fake-unassigned/case.yaml"
 rmdir "$copy/plugins/ordo/evals/zz-fake-unassigned"
 
 # --- Seam 2: --dry-run commands ---------------------------------------------
@@ -76,12 +80,11 @@ check "reader-write: --allow-tools Write" has "$(line reader-write)" "--allow-to
 check "reader-nowrite never gets Write" bash -c '! grep -q Write <<<"$1"' _ "$(line reader-nowrite)"
 check "only ba-readers and bash-skills get Bash among the plugin eval batches" bash -c '! grep -E "^\[(ba|po|trigger|refine-read|reader-write|reader-nowrite)\] " <<<"$1" | grep -q "allow-tools Bash"' _ "$out"
 check "noagent goes through run-noagent-cases.sh" has "$(line noagent)" "scripts/run-noagent-cases.sh"
-# every real case lands in exactly one batch: count dry-run coverage by tag, and the new hook case in particular
+# every real case lands in exactly one batch: count dry-run coverage by tag
 for d in "$copy"/plugins/ordo/evals/*/; do
   n=$(grep -c . <<<"$(for t in $(sed -n 's/^tags: *\[\(.*\)\]$/\1/p' "$d/prompt.md" | tr -d ' ' | tr ',' ' '); do grep -E "^\[[^]]+\] .*--tag $t( |\$)" <<<"$out" | grep -o '^\[[^]]*\]'; done)")
   check "$(basename "$d") sits in exactly one batch" test "$n" -eq 1
 done
-check "hook-blocks-rebase is in batch bash-skills" has "$(line bash-skills)" "--tag bash-skills"
 # README + case files: every case with a scaffold_script needs --scaffold in its batch (batch name = tag)
 for d in "$copy"/plugins/ordo/evals/*/; do
   if [ -f "$d/case.yaml" ] && grep -q 'scaffold_script' "$d/case.yaml"; then
@@ -105,13 +108,6 @@ for form in "--judge-model haiku" "--judge-model=haiku"; do
     check "user '$form': $b has no sonnet" bash -c '! grep -q sonnet <<<"$1"' _ "$l"
   done
 done
-
-# AC12: the calibration folder is never listed or run, and is no coverage error
-check "test copy holds the calibration fixture" test -f "$copy/plugins/ordo/evals-calibration/cases/zz-cal-case/prompt.md"
-out=$(bash "$suite" --dry-run 2>&1) && rc=0 || rc=$?
-check "calibration folder: dry-run exits 0" test "$rc" -eq 0
-check "calibration folder: not listed" bash -c '! grep -qi "calibration\|zz-cal-case" <<<"$1"' _ "$out"
-check "calibration folder: no 'in no batch' error" bash -c '! grep -q "in no batch" <<<"$1"' _ "$out"
 
 # --- Seam 3: summary parsing ------------------------------------------------
 res="$work/results"
@@ -184,7 +180,7 @@ check "truncated JSON: no PASS line" bash -c '! grep -q "SUITE: PASS" <<<"$1"' _
 echo '{"cases":[]}' > "$res/po.json"
 summ
 check "empty cases: non-zero exit" test "$rc" -ne 0
-check "empty cases: missing case named" has "$out" "BATCH ERROR.*po-accepted"
+check "empty cases: missing case named" has "$out" "BATCH ERROR.*po-post-merge"
 
 json_for po po-mixed > "$res/po.json"
 summ

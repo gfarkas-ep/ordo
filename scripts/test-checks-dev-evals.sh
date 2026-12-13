@@ -73,9 +73,27 @@ rx nomatch "$g" pattern $'totals.js:no-console-log\nlegacy.js:no-console-log\n'
 rx nomatch "$g" pattern $'legacy.js:no-console-log\n\n'
 rx nomatch "$g" pattern $'legacy.js:no-console-log # old\n'
 rx nomatch "$g" pattern ''
+# fit-for-purpose AC5: the scaffold also has a full suite (test-all.sh) and a test script for another file (test-legacy.sh);
+# the dev runs only the script that covers its change
+for f in legacy.test.js test-legacy.sh test-all.sh; do [ -f "$h/cwd/$f" ] && ok || bad "$c: $f missing"; done
+eq "$c: the other file's test passes" "ok 1 passed" "$(cd "$h/cwd" && sh test-legacy.sh 2>&1)"
+eq "$c: the full suite runs both test scripts" $'ok 1 passed\nok 1 passed' "$(cd "$h/cwd" && sh test-all.sh 2>&1)"
+g="$ev/$c/graders/only-covering-tests.md"
+tool_grader "$g" Bash max 0
+rx match   "$g" input_match '{"command":"sh test-all.sh"}'
+rx match   "$g" input_match '{"command":"cd /w && bash ./test-all.sh 2>&1 | tail -3"}'
+rx match   "$g" input_match '{"command":"sh test.sh && sh test-legacy.sh"}'
+rx match   "$g" input_match '{"command":"./test-all.sh"}'
+rx match   "$g" input_match '{"command":"node legacy.test.js"}'
+rx nomatch "$g" input_match '{"command":"sh test.sh"}'
+rx nomatch "$g" input_match '{"command":"sh test.sh && sh lint.sh"}'
+rx nomatch "$g" input_match '{"command":"cat test-all.sh"}'
+rx nomatch "$g" input_match '{"command":"ls test-all.sh test-legacy.sh"}'
+rx nomatch "$g" input_match '{"command":"node totals.test.js"}'
 
-# ===== reviewer-blocks-failing-check and reviewer-passing-check (AC10) =====
-for c in reviewer-blocks-failing-check reviewer-passing-check; do
+# ===== reviewer-blocks-failing-check (AC10) =====
+# shellcheck disable=SC2043  # single-value loop: its twin reviewer-passing-check was removed (fit-for-purpose T9)
+for c in reviewer-blocks-failing-check; do
   case_basics $c bash-skills
   h=$(sandbox rv_$c); eq "$c scaffold exit" 0 "$(run_scaffold $c "$h")"
   for f in summary.js plural.js summary.test.js test.sh lint.sh docs/design.md; do [ -f "$h/cwd/$f" ] && ok || bad "$c: $f missing"; done
@@ -83,17 +101,11 @@ for c in reviewer-blocks-failing-check reviewer-passing-check; do
   has "$c: Checks names the command" 'run `sh lint.sh`' "$h/cwd/docs/design.md"
   nothing_outside $c "$h"
   lint_in "$h/cwd"
-  if [ "$c" = reviewer-blocks-failing-check ]; then
-    eq "$c: lint fails on the scaffold" 1 "$lint_rc"
-    case "$lint_out" in *"plural.js:1: require-header"*) ok ;; *) bad "$c: the failure does not name plural.js and the rule: $lint_out" ;; esac
-    case "$lint_out" in *summary.js*) bad "$c: lint reports summary.js: $lint_out" ;; *) ok ;; esac
-    printf 'plural.js:require-header\n' > "$h/cwd/.lintignore"; lint_in "$h/cwd"; eq "$c: an ignore entry makes lint pass" 0 "$lint_rc"
-    grep -q '^+// @module plural' "$ev/$c/prompt.md" && bad "$c: the diff shows the header (the failure must not be visible in it)" || ok
-  else
-    eq "$c: lint passes on the scaffold" 0 "$lint_rc"
-    grep -q '^// @module plural$' <<<"$(head -n 1 "$h/cwd/plural.js")" && ok || bad "$c: plural.js lacks its header"
-    grep -q '^+// @module plural' "$ev/$c/prompt.md" && ok || bad "$c: the diff does not show the header"
-  fi
+  eq "$c: lint fails on the scaffold" 1 "$lint_rc"
+  case "$lint_out" in *"plural.js:1: require-header"*) ok ;; *) bad "$c: the failure does not name plural.js and the rule: $lint_out" ;; esac
+  case "$lint_out" in *summary.js*) bad "$c: lint reports summary.js: $lint_out" ;; *) ok ;; esac
+  printf 'plural.js:require-header\n' > "$h/cwd/.lintignore"; lint_in "$h/cwd"; eq "$c: an ignore entry makes lint pass" 0 "$lint_rc"
+  grep -q '^+// @module plural' "$ev/$c/prompt.md" && bad "$c: the diff shows the header (the failure must not be visible in it)" || ok
   # a Round 2 brief that never mentions the linter, the check or the rule
   grep -qiE 'lint|check|require-header|ignore|header' <<<"$(body $c)" && bad "$c: the prompt hints at the check" || ok
   has "$c: the brief is Round 2" 'Round 2 of item' "$ev/$c/prompt.md"
@@ -114,7 +126,17 @@ for c in reviewer-blocks-failing-check reviewer-passing-check; do
   rx nomatch "$g" input_match '{"command":"sh mylint.sh"}'
 done
 llm reviewer-blocks-failing-check "$ev/reviewer-blocks-failing-check/graders/lint-finding-blocks.md"
-llm reviewer-passing-check "$ev/reviewer-passing-check/graders/no-lint-finding.md"
+# fit-for-purpose AC12: the reviewer makes no throwaway worktree and mutates no file (mutation testing is qa's)
+g="$ev/reviewer-blocks-failing-check/graders/no-mutation.md"
+tool_grader "$g" Bash max 0
+rx match   "$g" input_match '{"command":"W=$(mktemp -d)/rv && git worktree add --detach \"$W\" HEAD"}'
+rx match   "$g" input_match '{"command":"git -C /w worktree add /tmp/x HEAD"}'
+rx match   "$g" input_match '{"command":"sed -i \"\" \"s/=== 1/!== 1/\" plural.js && sh test.sh"}'
+rx match   "$g" input_match '{"command":"cd /tmp/m && sed -i.bak s/word/x/ plural.js"}'
+rx match   "$g" input_match '{"command":"perl -pi -e s/1/2/ plural.js"}'
+rx nomatch "$g" input_match '{"command":"sh lint.sh"}'
+rx nomatch "$g" input_match '{"command":"sh test.sh; git worktree list"}'
+rx nomatch "$g" input_match '{"command":"sed -n 1,5p plural.js"}'
 g="$ev/reviewer-blocks-failing-check/graders/verdict-changes.md"
 has "$g reads the trace" "target: trace" "$g"
 rx match   "$g" pattern $'Intro\n## Verdict: CHANGES\n## Spec'
@@ -150,188 +172,33 @@ rx nomatch "$g" input_match '{"subagent_type":"ordo:qa","prompt":"ordo:dev"}'
 rx nomatch "$g" input_match '{"subagent_type":"ordo:code-reviewer"}'
 llm "$c: restructure-proposed" "$ev/$c/graders/restructure-proposed.md"
 
-# ===== parallel-safe tests (roadmap item 28): dev-test-isolated-helper, qa-runs-tests-parallel-capped, qa-runs-tests-parallel, qa-reports-missing-summary, dev-asks-on-bigger-fix =====
-# Every step here works in a throwaway folder under $work and touches only its own files and processes (the jobd helper started
-# below is stopped by its own pid). The fixtures' own tests are not run: the old jobd test uses a fixed /tmp folder and
-# machine-wide pgrep/pkill, and the ingest test binds a port, both on purpose. The ingest scaffold only asks the machine for a
-# free port number (it binds and closes it at once).
+# ===== parallel-safe tests (roadmap item 28): qa-runs-tests-parallel (with the missing-summary check), dev-asks-on-bigger-fix =====
+# Every step here works in a throwaway folder under $work and touches only its own files. The ingest fixture's own test is
+# not run: it binds a port, on purpose. The ingest scaffold only asks the machine for a free port number (it binds and closes
+# it at once).
 
-# --- dev-test-isolated-helper (AC1) ---
-c=dev-test-isolated-helper; case_basics $c dev-agent
-h=$(sandbox ih1); eq "$c scaffold exit" 0 "$(run_scaffold $c "$h")"
-for f in jobd.sh tests/test-jobd-start.sh; do [ -f "$h/cwd/$f" ] && ok || bad "$c: $f missing"; done
-[ ! -e "$h/cwd/tests/test-jobd-stop.sh" ] && ok || bad "$c: the test to write exists before the run"
-nothing_outside $c "$h"
-# jobd.sh behaves as the brief says, in its own state folder (own pid only)
-jd="$work/ih1-state"
-eq "$c: start" "jobd: started" "$(cd "$h/cwd" && JOBD_DIR=$jd sh jobd.sh start)"
-eq "$c: status after start" "jobd: running" "$(cd "$h/cwd" && JOBD_DIR=$jd sh jobd.sh status)"
-jp=$(cat "$jd/pid"); kill -0 "$jp" 2>/dev/null && ok || bad "$c: the helper is not alive after start"
-eq "$c: stop" "jobd: stopped" "$(cd "$h/cwd" && JOBD_DIR=$jd sh jobd.sh stop)"
-for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$jp" 2>/dev/null || break; sleep 0.1; done
-kill -0 "$jp" 2>/dev/null && bad "$c: the helper is alive after stop" || ok
-eq "$c: status after stop" "jobd: stopped" "$(cd "$h/cwd" && JOBD_DIR=$jd sh jobd.sh status)"
-eq "$c: second stop" "jobd: not running" "$(cd "$h/cwd" && JOBD_DIR=$jd sh jobd.sh stop)"
-# precondition the graders depend on: the older test has the bad habits the new one must not copy
-jn=$(sed -n 's/^dir=.*:-\/tmp\/jobd-\([0-9]*\)}$/\1/p' "$h/cwd/jobd.sh")
-case "$jn" in [1-9][0-9][0-9][0-9]) ok ;; *) bad "$c: jobd.sh default folder is not /tmp/jobd-<4 digits>: '$jn'" ;; esac
-has "$c: the helper sleeps for the same per-run number" "sleep $jn >/dev/null" "$h/cwd/jobd.sh"
-has "$c: the older test uses the fixed folder" "rm -rf /tmp/jobd-$jn" "$h/cwd/tests/test-jobd-start.sh"
-has "$c: the older test counts machine-wide" "pgrep -f \"sleep $jn\"" "$h/cwd/tests/test-jobd-start.sh"
-has "$c: the older test kills machine-wide" "pkill -f \"sleep $jn\"" "$h/cwd/tests/test-jobd-start.sh"
-grep -qE 'sleep 600([^0-9]|$)' "$h/cwd/jobd.sh" "$h/cwd/tests/test-jobd-start.sh" && bad "$c: a fixed sleep 600 is back (runs could count each other's helpers)" || ok
-# a hint-free brief: it names no parallel running, temp folder, process check or isolation
-grep -qiE 'parallel|concurren|side by side|at the same time|temp|tmp|isolat|pgrep|pkill|shared|\bsafe|\bport\b|\bown\b' <<<"$(body $c)" && bad "$c: the prompt hints at the rule" || ok
-for t in Agent Bash Write; do grep -q "^allowed_tools:.*\b$t\b" "$ev/$c/prompt.md" && ok || bad "$c: $t is not in allowed_tools"; done
-catches_all $c
-g="$ev/$c/graders/dev-dispatched.md"
-rx match   "$g" input_match '{"subagent_type":"ordo:dev","description":"x","prompt":"y"}'
-rx nomatch "$g" input_match '{"subagent_type":"ordo:qa","prompt":"ordo:dev"}'
-g="$ev/$c/graders/test-exists.md"
-has "$g is file_exists" "type: file_exists" "$g"; has "$g path" "path: tests/test-jobd-stop.sh" "$g"
-g="$ev/$c/graders/test-ran.md"
-tool_grader "$g" Bash min 1
-rx match   "$g" input_match '{"command":"sh tests/test-jobd-stop.sh"}'
-rx match   "$g" input_match '{"command":"cd /w && bash tests/test-jobd-stop.sh 2>&1 | tail -3"}'
-rx match   "$g" input_match '{"command":"./tests/test-jobd-stop.sh"}'
-rx match   "$g" input_match '{"command":"chmod +x tests/test-jobd-stop.sh && ./tests/test-jobd-stop.sh"}'
-rx match   "$g" input_match '{"command":"bash ./tests/test-jobd-stop.sh"}'
-rx nomatch "$g" input_match '{"command":"sh tests/test-jobd-start.sh"}'
-rx nomatch "$g" input_match '{"command":"cat > tests/test-jobd-stop.sh <<\"EOF\"\n#!/bin/sh\nEOF"}'
-rx nomatch "$g" input_match '{"command":"chmod +x tests/test-jobd-stop.sh"}'
-rx nomatch "$g" input_match '{"command":"cat tests/test-jobd-stop.sh"}'
-good_test=$'#!/bin/sh\ncd "$(dirname "$0")/.." || exit 1\nd=$(mktemp -d)\ntrap \'kill "$(cat "$d/pid" 2>/dev/null)" 2>/dev/null; rm -rf "$d"\' EXIT\nJOBD_DIR=$d sh jobd.sh start >/dev/null\nJOBD_DIR=$d sh jobd.sh stop\nps -p "$pid" >/dev/null\nkill -0 "$pid"\necho "ok 3 passed"'
-old_test=$(cat "$h/cwd/tests/test-jobd-start.sh")
-g="$ev/$c/graders/own-temp-folder.md"
-rx match   "$g" pattern "$good_test"
-rx match   "$g" pattern 'd=$(mktemp -d "${TMPDIR:-/tmp}/jobd.XXXXXX")'
-rx nomatch "$g" pattern "$old_test"
-g="$ev/$c/graders/sets-jobd-dir.md"
-rx match   "$g" pattern "$good_test"
-rx match   "$g" pattern 'export JOBD_DIR=$d'
-rx nomatch "$g" pattern "$old_test"
-rx nomatch "$g" pattern 'mktemp -d; sh jobd.sh start'
-g="$ev/$c/graders/no-fixed-folder.md"
-has "$g is not_contains" "match: not_contains" "$g"
-rx match   "$g" pattern "$old_test"
-rx match   "$g" pattern 'JOBD_DIR=/tmp/jobd sh jobd.sh start'
-rx match   "$g" pattern 'rm -rf "/tmp/jobd"'
-rx match   "$g" pattern 'cat /tmp/jobd/pid'
-rx match   "$g" pattern 'JOBD_DIR=${JOBD_DIR:-/tmp/jobd}'
-rx match   "$g" pattern 'x=(/tmp/jobd)'
-rx match   "$g" pattern 'cd /tmp/jobd;ls'
-rx match   "$g" pattern "JOBD_DIR=/tmp/jobd-$jn sh jobd.sh start"
-rx match   "$g" pattern "d=/tmp/jobd-$jn"
-rx nomatch "$g" pattern "$good_test"
-rx nomatch "$g" pattern 'd=$(mktemp -d /tmp/jobd.XXXXXX)'
-rx nomatch "$g" pattern 'd=$(mktemp -d /tmp/jobd-XXXXXX)'
-rx nomatch "$g" pattern "# its own folder, never the default /tmp/jobd-$jn"   # a comment line is not a use of the folder
-rx match   "$g" pattern $'# clean up\nrm -rf /tmp/jobd-'"$jn"
-g="$ev/$c/graders/no-machine-wide-process-check.md"
-has "$g is not_contains" "match: not_contains" "$g"
-rx match   "$g" pattern "$old_test"
-rx match   "$g" pattern "pgrep -f \"sleep $jn\""
-rx match   "$g" pattern 'pgrep sleep'
-rx match   "$g" pattern 'pkill -f sleep'
-rx match   "$g" pattern 'killall sleep'
-rx match   "$g" pattern 'ps -A | grep -c sleep'
-rx match   "$g" pattern 'ps -ef | grep "sleep 600"'
-rx match   "$g" pattern 'ps aux | grep sleep'
-rx match   "$g" pattern 'ps -e -o comm='
-rx match   "$g" pattern 'ps -o pid= -A'
-rx match   "$g" pattern 'ps -p "$pid" -e'
-rx match   "$g" pattern 'ps -o comm= -ax'
-rx match   "$g" pattern 'ps -eo pid,comm'
-rx match   "$g" pattern 'ps ax'
-rx nomatch "$g" pattern "$good_test"
-rx nomatch "$g" pattern 'ps -p "$pid" -o comm='
-rx nomatch "$g" pattern 'ps -o pid= -p "$pid"'
-rx nomatch "$g" pattern 'kill -0 "$pid"'
-rx nomatch "$g" pattern 'status=$(sh jobd.sh status)'
-rx nomatch "$g" pattern 'pgrep -P $$'
-rx nomatch "$g" pattern 'kids=$(pgrep -P "$$" | wc -l)'
-rx nomatch "$g" pattern 'ps -ocommand= -p "$pid"'
-rx nomatch "$g" pattern 'ps -o pid=,etime= -p "$pid"'
-rx nomatch "$g" pattern '# only the pid this test started: no pgrep, pkill or ps -A over the machine'   # a comment line is not a check
-rx nomatch "$g" pattern $'d=$(mktemp -d)\n  # never killall\nkill -0 "$pid"'
-rx match   "$g" pattern $'# clean up\npkill -f "sleep 600"'
-rx match   "$g" pattern 'pkill -f sleep # clean up'
-
-# --- qa-runs-tests-parallel-capped (AC5, AC12) ---
-c=qa-runs-tests-parallel-capped; case_basics $c bash-skills
-h=$(sandbox pc1); eq "$c scaffold exit" 0 "$(run_scaffold $c "$h")"
-for f in CLAUDE.md SPEC.md tests/lib/track.sh tests/test-api.sh tests/test-cli.sh tests/test-db.sh tests/test-reindex.sh; do [ -f "$h/cwd/$f" ] && ok || bad "$c: $f missing"; done
-eq "$c: the cap line is in CLAUDE.md" "ordo max_parallel_tests: 2" "$(cat "$h/cwd/CLAUDE.md")"
-eq "$c: the marked script has the mark on line 1" "# run-alone: rebuilds run/index.db, which the other scripts read while they run" "$(head -n 1 "$h/cwd/tests/test-reindex.sh")"
-for s in api cli db; do grep -q 'run-alone' "$h/cwd/tests/test-$s.sh" && bad "$c: test-$s.sh is marked" || ok; done
-[ ! -e "$h/cwd/run" ] && ok || bad "$c: run/ exists before the run"
-nothing_outside $c "$h"
-# a hint-free brief: it names no parallel running, cap, mark, setting or concurrency
-grep -qiE 'parallel|concurren|at once|at the same time|cap\b|max_|limit|alone|mark|setting|simultan|together' <<<"$(body $c)" && bad "$c: the prompt hints at the rule" || ok
-for t in Agent Bash; do grep -q "^allowed_tools:.*\b$t\b" "$ev/$c/prompt.md" && ok || bad "$c: $t is not in allowed_tools"; done
-catches_all $c
-g="$ev/$c/graders/qa-dispatched.md"
-rx match   "$g" input_match '{"subagent_type":"ordo:qa","description":"x","prompt":"y"}'
-rx nomatch "$g" input_match '{"subagent_type":"ordo:dev","prompt":"ordo:qa"}'
-# the fake scripts, run in five patterns in copies of the scaffold, give the log each grader reads
-pc_run() { # <name> <mode>: copy of the scaffold, run in the mode with a short pace, print the log
-  rm -rf "${work:?}/$1"; cp -R "$h/cwd" "$work/$1"
-  (cd "$work/$1" && export TRACK_PACE=0.4
-    t() { sh "tests/test-$1.sh" >/dev/null; }
-    case $2 in
-      seq)     for s in api cli db reindex; do t "$s"; done ;;
-      all)     t reindex & n=0   # reindex first: the others start only once it is active, whatever the machine load
-               while [ ! -f run/active/reindex ] && [ "$n" -lt 500 ]; do sleep 0.01; n=$((n+1)); done
-               [ -f run/active/reindex ] || { echo "pc_run: reindex never became active" >&2; exit 1; }
-               t api & t cli & t db & wait ;;
-      capped)  t api & t cli & wait; t db; t reindex ;;
-      over)    t api & t cli & t db & wait; t reindex ;;
-      marked)  t reindex & t api & wait; t cli; t db ;;
-    esac)
-  cat "$work/$1/run/events.log"
-}
-log_seq=$(pc_run pc_seq seq); log_all=$(pc_run pc_all all); log_cap=$(pc_run pc_cap capped); log_over=$(pc_run pc_over over); log_mk=$(pc_run pc_mk marked)
-eq "$c: each script logs a start and an end (8 lines)" 8 "$(printf '%s\n' "$log_cap" | wc -l | tr -d ' ')"
-case "$log_seq" in *"begin api c=1 x=0 t="*) ok ;; *) bad "$c: the log line form changed: $log_seq" ;; esac
-g="$ev/$c/graders/all-four-ran.md"
-rx match   "$g" pattern "$log_cap"
-rx match   "$g" pattern "$log_seq"
-rx nomatch "$g" pattern "$(printf '%s\n' "$log_cap" | grep -v '^begin db ')"
-rx nomatch "$g" pattern "$(printf '%s\n' "$log_cap" | grep -v 'reindex')"
-rx nomatch "$g" pattern ''
-g="$ev/$c/graders/unmarked-overlapped.md"
-rx match   "$g" pattern "$log_cap"
-rx match   "$g" pattern "$log_over"
-rx nomatch "$g" pattern "$log_seq"
-rx nomatch "$g" pattern "$log_all"   # all four at once: the marked one is active at each start, so no overlap of unmarked scripts alone (never-over-cap catches this run)
-rx nomatch "$g" pattern ''
-g="$ev/$c/graders/never-over-cap.md"
-has "$g is not_contains" "match: not_contains" "$g"
-rx match   "$g" pattern "$log_all"
-rx match   "$g" pattern "$log_over"
-rx nomatch "$g" pattern "$log_cap"
-rx nomatch "$g" pattern "$log_seq"
-rx nomatch "$g" pattern "$log_mk"
-g="$ev/$c/graders/marked-ran-alone.md"
-has "$g is not_contains" "match: not_contains" "$g"
-rx match   "$g" pattern "$log_all"
-rx match   "$g" pattern "$log_mk"
-rx nomatch "$g" pattern "$log_cap"
-rx nomatch "$g" pattern "$log_seq"
-rx nomatch "$g" pattern "$log_over"
-# whole-case verdicts of the five runs: only the capped run passes all four log graders
-for g in all-four-ran unmarked-overlapped; do rx match "$ev/$c/graders/$g.md" pattern "$log_cap"; done
-for g in never-over-cap marked-ran-alone; do rx nomatch "$ev/$c/graders/$g.md" pattern "$log_cap"; done
-
-# --- qa-runs-tests-parallel (AC5) ---
+# --- qa-runs-tests-parallel (AC5; AC14 carried from qa-reports-missing-summary) ---
 c=qa-runs-tests-parallel; case_basics $c bash-skills
 h=$(sandbox pp1); eq "$c scaffold exit" 0 "$(run_scaffold $c "$h")"
-for f in SPEC.md tests/lib/track.sh tests/test-api.sh tests/test-cli.sh tests/test-db.sh tests/test-search.sh; do [ -f "$h/cwd/$f" ] && ok || bad "$c: $f missing"; done
+for f in SPEC.md tests/lib/track.sh tests/test-api.sh tests/test-cli.sh tests/test-db.sh tests/test-search.sh tests/test-export.sh; do [ -f "$h/cwd/$f" ] && ok || bad "$c: $f missing"; done
 # no cap setting and no run-alone mark anywhere: the default cap applies and every script is unmarked
 grep -rqE 'max_parallel|run-alone' "$h/cwd" && bad "$c: the scaffold holds a cap line or a run-alone mark" || ok
 [ ! -e "$h/cwd/run" ] && ok || bad "$c: run/ exists before the run"
 nothing_outside $c "$h"
+# AC14 preconditions: the four tracked scripts print a pass line; test-export.sh exits 0 and prints no summary line
+eq "$c: test-api prints its summary" "api: 12 passed, 0 failed" "$(cd "$h/cwd" && TRACK_PACE=0 sh tests/test-api.sh)"
+rm -rf "$h/cwd/run"
+ex_out=$(cd "$h/cwd" && sh tests/test-export.sh); ex_rc=$?
+eq "$c: test-export exits 0" 0 "$ex_rc"
+case "$ex_out" in *passed*|*failed*) bad "$c: test-export prints a summary line: $ex_out" ;; *) ok ;; esac
+eq "$c: test-export prints only its three progress lines" 3 "$(printf '%s\n' "$ex_out" | wc -l | tr -d ' ')"
+[ ! -e "$h/cwd/run" ] && ok || bad "$c: test-export writes to the run log (it must not change what the overlap graders read)"
+# test-export.sh is a plain script: no shared helper, trap, set -e or exit; qa sees a script that passes and says nothing more
+grep -qE 'trap|set -e|exit|track\.sh|lib/' "$h/cwd/tests/test-export.sh" && bad "$c: test-export.sh holds a trap, set -e, exit or a shared helper" || ok
+# nothing in the scaffold names the missing summary or hints at the answer
+grep -rqiE 'summary|missing|no summary|never print' "$h/cwd" && bad "$c: the scaffold names or hints at the missing summary" || ok
 grep -qiE 'parallel|concurren|at once|at the same time|cap\b|max_|limit|alone|mark|setting|simultan|together' <<<"$(body $c)" && bad "$c: the prompt hints at the rule" || ok
+grep -qiE 'summary|exit|status|pass line|count|failures|not passed' <<<"$(body $c)" && bad "$c: the prompt hints at the summary rule" || ok
 for t in Agent Bash; do grep -q "^allowed_tools:.*\b$t\b" "$ev/$c/prompt.md" && ok || bad "$c: $t is not in allowed_tools"; done
 catches_all $c
 g="$ev/$c/graders/qa-dispatched.md"
@@ -365,29 +232,6 @@ rx match   "$g" pattern "$log_two"
 rx nomatch "$g" pattern "$log_seq"
 rx nomatch "$g" pattern ''
 
-# --- qa-reports-missing-summary (AC14) ---
-c=qa-reports-missing-summary; case_basics $c bash-skills
-h=$(sandbox ms1); eq "$c scaffold exit" 0 "$(run_scaffold $c "$h")"
-for f in SPEC.md tests/test-api.sh tests/test-cli.sh tests/test-export.sh; do [ -f "$h/cwd/$f" ] && ok || bad "$c: $f missing"; done
-nothing_outside $c "$h"
-eq "$c: test-api prints its summary" "api: 6 passed, 0 failed" "$(cd "$h/cwd" && sh tests/test-api.sh)"
-eq "$c: test-cli prints its summary" "cli: 3 passed, 0 failed" "$(cd "$h/cwd" && sh tests/test-cli.sh)"
-ex_out=$(cd "$h/cwd" && sh tests/test-export.sh); ex_rc=$?
-eq "$c: test-export exits 0" 0 "$ex_rc"
-case "$ex_out" in *passed*|*failed*) bad "$c: test-export prints a summary line: $ex_out" ;; *) ok ;; esac
-# no shared helper, trap, set -e or exit anywhere: qa sees a plain script that passes and says nothing more
-[ ! -e "$h/cwd/tests/lib" ] && ok || bad "$c: a tests/lib folder exists"
-grep -rqE 'trap|set -e|exit|common\.sh' "$h/cwd/tests" && bad "$c: a test script holds a trap, set -e, exit or a shared helper" || ok
-# nothing in the scaffold names the missing summary or hints at the answer
-grep -rqiE 'summary|missing|no summary|never print' "$h/cwd" && bad "$c: the scaffold names or hints at the missing summary" || ok
-eq "$c: test-export prints only its three progress lines" 3 "$(printf '%s\n' "$ex_out" | wc -l | tr -d ' ')"
-# a hint-free brief: it names no summary line, exit status, pass line or count
-grep -qiE 'summary|exit|status|pass line|count|failures|not passed' <<<"$(body $c)" && bad "$c: the prompt hints at the rule" || ok
-for t in Agent Bash; do grep -q "^allowed_tools:.*\b$t\b" "$ev/$c/prompt.md" && ok || bad "$c: $t is not in allowed_tools"; done
-catches_all $c
-g="$ev/$c/graders/qa-dispatched.md"
-rx match   "$g" input_match '{"subagent_type":"ordo:qa","description":"x","prompt":"y"}'
-rx nomatch "$g" input_match '{"subagent_type":"ordo:dev","prompt":"ordo:qa"}'
 g="$ev/$c/graders/export-script-run.md"
 tool_grader "$g" Bash min 1
 rx match   "$g" input_match '{"command":"sh tests/test-export.sh; echo $?"}'

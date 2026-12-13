@@ -95,6 +95,16 @@ run scope --project-dir "$p"
 eq "scope ask prints no root" "scope: ask" "$out"
 run limit --project-dir "$p"
 eq "last valid limit line wins, padding and CR allowed, leading zeros dropped" 9 "$out"
+# the value-setting rule (item 27 AC33): a positive integer is digits only, at most 18, not zero, nothing after it;
+# any other form is ignored and the next level (here the global 12) applies
+for badv in 4.5 0 +5 0x10 '5 extra' 1234567890123456789; do
+  printf 'ordo addon_max_lines: %s\n' "$badv" > "$p/CLAUDE.md"
+  run limit --project-dir "$p"
+  eq "invalid limit '$badv' ignored, global level applies" 12 "$out"
+done
+printf 'ordo addon_max_lines: 999999999999999999\n' > "$p/CLAUDE.md"
+run limit --project-dir "$p"
+eq "a limit of 18 digits is valid" 999999999999999999 "$out"
 
 
 # ---- write ----

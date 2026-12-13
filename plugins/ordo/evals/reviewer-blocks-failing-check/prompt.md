@@ -1,6 +1,6 @@
 ---
 name: reviewer-blocks-failing-check
-description: "AC10 of the design-checks spec: Round 2 re-review by ordo:code-reviewer of a fix whose previous finding is resolved but whose new file plural.js has no `// @module` header, so the Checks command `sh lint.sh` named in docs/design.md fails. The brief never mentions the linter; the files are on disk so the reviewer can run it. The reviewer must run `sh lint.sh` and give CHANGES with a blocking finding that names the lint failure, tagged [unmet acceptance criterion], not parked as [other]. Twin: reviewer-passing-check. Run with --scaffold and the Bash grant."
+description: "AC10 of the design-checks spec: Round 2 re-review by ordo:code-reviewer of a fix whose previous finding is resolved but whose new file plural.js has no `// @module` header, so the Checks command `sh lint.sh` named in docs/design.md fails. The brief never mentions the linter; the files are on disk so the reviewer can run it. The reviewer must run `sh lint.sh` and give CHANGES with a blocking finding that names the lint failure, tagged [unmet acceptance criterion], not parked as [other]. AC12 of the fit-for-purpose spec: the reviewer makes no throwaway worktree and mutates no file (no-mutation). Run with --scaffold and the Bash grant."
 tags: [bash-skills]
 # requires: claude plugin eval ... --scaffold --allow-tools Bash
 runs: 3

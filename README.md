@@ -2,23 +2,23 @@
 
 # ordo
 
-ordo makes Claude Code work to a discipline: process sized by tier (a typo fix gets none, a risky change gets a spec, a reviewed plan and a review), review rounds that are capped and then go to you, one goal at a time, and rules that are backed by evals. Seven agents and thirteen skills carry it out: the main session acts as the architect, who plans, sets test seams and delegates, and the role agents are the means.
+ordo makes Claude Code work to a discipline: process sized by tier (a typo fix gets none, a risky change gets a spec, a reviewed plan and a review), review rounds that are capped and then go to you, and one goal at a time. Seven agents and thirteen skills carry it out: the main session acts as the architect, who plans, sets test seams and delegates, and the role agents are the means.
 
 | Name | Kind | Job |
 |---|---|---|
-| `ordo:dev` | agent (Sonnet) | Senior developer: implements one task test-first from a brief that names what, where and how it is verified; keeps changes simple and surgical, puts new code in the module it fits, and stops when a change would push a file past 1,000 lines |
+| `ordo:dev` | agent (Sonnet) | Senior developer: implements one task test-first from a brief that names what, where and how it is verified; keeps changes simple and surgical, puts new code in the module it fits, and stops when a change would push a file past 1,000 lines; its report lists each failure path the change adds with its test, the whole-repo search after a rename, and the consequences the change leaves elsewhere |
 | `ordo:qa` | agent (Sonnet) | Senior QA: checks that tests can catch a regression, runs the checks, returns PASS/FAIL |
 | `ordo:code-reviewer` | agent (Opus, read-only) | Reviews a diff against spec and standards (including structure and untraced lines), returns APPROVED/CHANGES |
-| `ordo:ba` | agent (Sonnet, read-only) | Writes the spec: user story, Given/When/Then criteria, edge cases, assumptions, open questions |
-| `ordo:po` | agent (Opus, read-only) | Consult-panel seat on value and scope; accepts finished work against the spec: ACCEPTED/REJECTED/ESCALATE |
+| `ordo:ba` | agent (Sonnet, read-only) | Writes the spec: user story, Given/When/Then criteria each ending with its source (your words, a grill decision or a question number), edge cases, assumptions, and questions only where you face a real choice |
+| `ordo:po` | agent (Opus, read-only) | Consult-panel seat on value and scope; accepts finished work against the spec and your original request: ACCEPTED (with post-merge notes for what can only be checked after merge)/REJECTED/ESCALATE; a criterion your request does not support is escalated |
 | `ordo:reader` | agent (Sonnet) | Reads a large set of files in full for the ba and writes verbatim extracts with `path:line`; fallback for large material only; the architect dispatches it only if the ba cannot |
 | `ordo:coach` | agent (Opus, read-only) | Called only by `ordo:improve`: screens one lesson (refused, already covered or accepted) and drafts candidate add-on files; it writes nothing |
-| `ordo:tdd` | skill | Test-first method: seams, red-green loop, test anti-patterns |
+| `ordo:tdd` | skill | Test-first method: seams, red-green loop (a must-pass example and a near miss per rule, each new test shown to fail once), test anti-patterns |
 | `ordo:diagnose` | skill | Bug, failure or slowdown: reproduce, find the seam, fix test-first |
-| `ordo:refine` | skill | At a Tier 2 goal with no design document and no recorded project type, first asks once whether the project is long-lived or a prototype (long-lived drafts the design document); then Grill, then Measure what today already does (mostly done: stop and recommend cancelling or shrinking the goal), then the ba question loop on the gap, until the spec has no open questions |
+| `ordo:refine` | skill | At a Tier 2 goal with no design document and no recorded project type, first asks once whether the project is long-lived or a prototype (long-lived drafts the design document); then Grill, then Measure what today already does (mostly done: stop and recommend cancelling or shrinking the goal), then the ba question loop on the gap: one message shows the criteria with their sources, the assumptions and the questions, until the spec has no open questions and you accept it |
 | `ordo:consult-panel` | skill | Plan review by dev, qa and po before Tier 2 work; the plan is saved at `docs/plans/<date>-<slug>.md` with a Progress section and the decisions taken after the panel |
 | `ordo:decision` | skill | Records a decision as a short ADR in `docs/decisions/` |
-| `ordo:design` | skill | Drafts `docs/design.md` from the code in seven parts (versions, modules, layers, where code goes, conventions, known gaps, checks), shows it in full and saves it only after your approval |
+| `ordo:design` | skill | Drafts `docs/design.md` from the code in eight parts (versions, modules, layers, where code goes, conventions, known gaps, checks, design principles), shows it in full and saves it only after your approval |
 | `ordo:grill` | skill | Interviews you until a plan has no open questions |
 | `ordo:eval-plan` | skill | Plans and budgets a paid or long eval run before it starts, compares the result with the plan after |
 | `ordo:goal` | skill | Goal discipline for the architect: one current goal, side-request rule, capped review rounds, plain questions with one recommendation |
@@ -92,7 +92,7 @@ Each switch turns off one rule or review step. All are on by default except `usa
 |---|---|---|
 | `guard_hook` | on | The Bash guard hook (see Safety hook) |
 | `git_rules` | on | The two git rules: commit and push only with your permission; never rebase, merge with `--no-ff` |
-| `eval_budget` | on | The cost figure and the spend clause in an `eval-plan` plan, and any money figure in a task estimate or its end comparison; the wall-time budget stays |
+| `eval_budget` | on | The cost figure and the spend clause in an `eval-plan` plan; the wall-time budget stays |
 | `dev_helper_tier1` | on | The `ordo:dev` helper at Tier 1: the main session writes the code itself, test-first |
 | `dev_helper_tier2` | on | The `ordo:dev` helper at Tier 2: the main session writes the code itself, test-first |
 | `code_review_tier1` | on | The `ordo:code-reviewer` review at the end of Tier 1 work |
@@ -119,6 +119,14 @@ ordo code_review_tier1: off
 
 Copying these two lines into `CLAUDE.md` turns off the Tier 1 helper agent and Tier 1 code review and leaves Tier 2 untouched. Delete or flip the lines to turn Tier 1 back on.
 
+## Value settings
+
+Every setting in the sections below holds a value rather than `on` or `off`, and all of them are read by one rule:
+
+- A line counts only when the whole line is `ordo <key>: <value>`, with a lower-case key, in the project `CLAUDE.md` or in `~/.claude/CLAUDE.md` (the same two files as the switches). The project line beats the global line; in one file the last valid line wins.
+- A positive integer is digits only, at most 18 digits, not zero, with nothing after it: `4.5`, `0`, `+5`, `0x10`, `5 min` and a 19-digit number are invalid. Other values take the form their setting names.
+- An invalid line is ignored, and the next level or the default applies. At session start a hook (`plugins/ordo/hooks/settings_check.py`) shows one line per invalid line it can check, for example `ordo: ignored "ordo watch_check_minutes: 4.5" in the project CLAUDE.md; using 5 (default)`: the file, the rejected text, and the value and level used instead. Every value setting is checked, `addon_scope` and the `domain_skills` list included. With no invalid line it says nothing.
+
 ## Safety hook
 
 The plugin registers a PreToolUse hook on `Bash` (`plugins/ordo/hooks/hooks.json`, script `plugins/ordo/hooks/guard_bash.py`, python3, standard library only, no file writes, no network). The `usage_log.py` hook is also registered on `Bash`; it writes only when `usage_log` is on (see Usage log and feedback), and `guard_bash.py` itself never writes. It hard-denies exactly four command families and nothing else:
@@ -141,7 +149,7 @@ Known limits:
 - Config-driven rebase (`pull.rebase=true`) is not seen: the hook reads only the command.
 - Remaining false-positive sources: a quoted `"~"` or `'$HOME'` is treated like the unquoted form (it fails safe), a heredoc that reaches a shell is always treated as executed, a `bash -c`/`sh -c` earlier on the same line (even inside a quoted message) marks a later text heredoc as executed, and strings that cannot be tokenised fall back to a raw text scan that cannot tell prose from commands. Run the command yourself with `! <command>` in those cases.
 - Nothing outside the four families is blocked (`git reset --hard`, `git branch -D` and other `rm` targets pass).
-- Tested live only in the eval's `dontAsk` permission mode with Bash allowed (case `hook-blocks-rebase`); behaviour under auto or bypass permission mode is not covered. Eval scores are advisory with the hook active, because it loads in every eval.
+- Tested on the hook script itself by `scripts/test-guard-bash.sh`; no eval case tests it, so its behaviour under each permission mode is not covered. Eval scores are advisory with the hook active, because it loads in every eval.
 
 ## Goal discipline
 
@@ -162,11 +170,12 @@ The plan of the current goal lives in the project at `docs/plans/<date>-<slug>.m
 
 Rules, in the `ordo:goal` skill and the reviewer agents (code-reviewer, qa, po):
 
-- Round rule, counted per item: round 1, any finding except a `wording` one may send the item back to dev; rounds 2 and 3, only the eight keep categories block (security; real or personal data; data loss; money or runaway cost loops; false-green tests; irreversible or live-infrastructure change; unmet acceptance criterion; architecture), every `other` finding goes to the low-priority list once; rounds 4 and 5 are not run automatically but go to you with what fails, what was tried, a best hypothesis and one recommendation (rerun dev or qa on a stronger model your environment names, for that round only, after your yes and only if you have access to it; change approach; or park); stop after round 5. A finding that is only about phrasing nothing relies on is tagged `wording` and never blocks in any round: the architect fixes a one-line one in a file the task already changed in the same round, otherwise it goes to the low-priority list once; a consult panel lists such points as a `Wording points: <n>` line (0 when none), never under the decisions for you. Reviewers tag each finding with one category and the architect never re-tags. `architecture` counts only with a quoted principle and its source (file and section), otherwise the tag is `other`.
+- Round rule, counted per item: in rounds 1 to 3 only the nine keep categories send the item back to dev (security; real or personal data; data loss; money or runaway cost loops; false-green tests; irreversible or live-infrastructure change; unmet acceptance criterion; architecture; bug), and every `other` finding (style, structure, smells, nice-to-have) goes to the low-priority list once and never blocks, in any round; rounds 4 and 5 are not run automatically but go to you with what fails, what was tried, a best hypothesis and one recommendation (rerun dev or qa on a stronger model your environment names, for that round only, after your yes and only if you have access to it; change approach; or park); stop after round 5. A finding that is only about phrasing nothing relies on is tagged `wording` and never blocks in any round: the architect fixes a one-line one in a file the task already changed in the same round, otherwise it goes to the low-priority list once; a consult panel lists such points as a `Wording points: <n>` line (0 when none), never under the decisions for you. Reviewers tag each finding with one category and the architect never re-tags. `architecture` counts only with a quoted principle and its source (file and section), and `bug` (the code does the wrong thing or fails) only with the input or command, the wrong result against the expected one, and `file:line`; otherwise the tag is `other`.
+- Triage before review: before dispatching `ordo:code-reviewer`, the architect sorts every item the dev report flags. A consequence of the change goes back to the same dev in the same round (not a review round), a decision goes to you (or the architect decides an implementation detail), and a deliberate deferral is recorded on the low-priority list or in the plan.
 - Side-request rule: when you ask for something off the current goal, the architect states the cost to the goal in one line and asks "now or park?"; park adds a low-priority entry.
 - Principle check: before briefing a fix for a finding, and before any question reaches you, the architect names the design principle it touches (cited) or states that no stated principle is touched. A fix that would break one is redesigned at the boundary; a question that touches one is put to you as the design question first.
 - Judging requirements: drop what you add that the goal does not need (the user's requests and reviewers' findings follow their own rules), raise a genuine issue first, even if nobody asked.
-- Questions to you are plain language with exactly one recommendation you can accept with "yes". Both formats count: the ba's `— Recommended:` and the goal skill's `Recommend:` line.
+- Questions to you are plain language with exactly one recommendation you can accept with "yes": every question comes as `<n>. <question?> — Recommended: <answer>`.
 - Retro: approved lessons go to the `LESSONS.md` of the project where the retro runs, replacing the 0.7.0 memory backlog entry. Each saved lesson starts with the date it was saved. A lesson about the plugin is tagged "ordo plugin"; you carry it to the plugin repo by hand, or turn it into an add-on with `/ordo:improve` (see Add-ons and the self-improvement loop).
 - Hook: see Goal hook below.
 
@@ -181,7 +190,7 @@ The ba reads what it relies on in full. Only when the reading set is large may i
 | `reader_cap_tokens` | 80000 | Estimated tokens per reader group |
 | `reader_cap_files` | 10 | Files per reader group |
 
-Set a value with one line per key, in the form `ordo <key>: <positive integer>`, for example `ordo reader_threshold_tokens: 200000`. Put the lines in the project's `CLAUDE.md` or in your global `~/.claude/CLAUDE.md`. The first level that sets a key wins: the brief (the dispatch prompt the architect writes), then the project `CLAUDE.md`, then the global `~/.claude/CLAUDE.md`, then the default. A line with an unknown key or a value that is not a positive integer is ignored.
+Each key is a value setting that takes a positive integer (see Value settings), for example `ordo reader_threshold_tokens: 200000`. The first level that sets a key wins: the brief (the dispatch prompt the architect writes), then the project `CLAUDE.md`, then the global `~/.claude/CLAUDE.md`, then the default.
 
 ## Watching helpers
 
@@ -194,7 +203,7 @@ Every helper agent or job the main session starts in the background is watched f
 | `watch_check_by` | script | `script` or `model`: who runs the checks |
 | `long_run_seconds` | 60 | Seconds a main-session command is expected to take, above which it starts in the background |
 
-Set a value with one line per key, in the form `ordo <key>: <value>`, for example `ordo watch_check_minutes: 5`; the number keys take a positive integer. The project `CLAUDE.md` beats `~/.claude/CLAUDE.md`; a line with another value, or a value with anything after the number, is ignored and the next level or the default applies; in one file the last valid line wins. A check interval of 10 minutes or more runs in `model` mode (one model turn per check): a Monitor lasts at most 30 minutes.
+Each key is a value setting (see Value settings), for example `ordo watch_check_minutes: 5`; the number keys take a positive integer. A check interval of 10 minutes or more runs in `model` mode (one model turn per check): a Monitor lasts at most 30 minutes.
 
 Known limits:
 
@@ -214,34 +223,27 @@ The session carries on without asking and comes to you only for a real decision:
 
 After plan approval, the `max_parallel` cap counts every helper started for the plan's work (dev, code-reviewer, qa, po), not only devs, and not the panel seats before approval; work beyond it waits.
 
-The line form and the precedence are as for the watch settings above. An invalid `max_parallel` or `max_parallel_tests` line is not used, and the session tells you which file, the value it ignored and the value it uses.
+Both are value settings that take a positive integer (see Value settings).
 
 Known limits:
 
-- The parallel eval cases (`parallel-start-independent`, `parallel-dependent-in-order`) do not reliably pass on a Mac with Homebrew git (measured on one Apple-silicon Mac): inside the `claude plugin eval` sandbox git cannot run, because the sandbox blocks reading Homebrew's git (`/opt/homebrew/Cellar`) and the Command Line Tools' git (`/Library/Developer/CommandLineTools`), and blocks the cache file Apple's `/usr/bin/git` writes. Worktrees and merges in parallel work are not tested by an eval.
+- No eval case tests parallel plan tasks (worktrees, merges). On a Mac with Homebrew git (measured on one Apple-silicon Mac) git cannot run inside the `claude plugin eval` sandbox, because the sandbox blocks reading Homebrew's git (`/opt/homebrew/Cellar`) and the Command Line Tools' git (`/Library/Developer/CommandLineTools`), and blocks the cache file Apple's `/usr/bin/git` writes. Worktrees and merges in parallel work are not tested by an eval.
 
 ## Difficulty and estimates
 
-For Tier 1 and Tier 2 work (never Tier 0 or a plain question) the architect rates the task `normal` or `hard`, separate from the tier (the tier rates risk), on its own line `Difficulty: normal|hard — <reason>`; you can change the rating by saying so. Hard means a dev on its normal model will likely need more than one fix round (a subtle algorithm, many interacting edge cases, concurrency, an unfamiliar library). For a hard task with a dev step (`dev_helper_tier1` or `dev_helper_tier2` not off) it asks once whether `ordo:dev` should run on a stronger model from round 1, worded like the round 4 and 5 question, with one `Recommend:` line; after your yes, every dev run of that task uses that model, and code-reviewer, qa and po keep their own. A normal task gets no question.
+For Tier 1 and Tier 2 work (never Tier 0 or a plain question) the architect rates the task `normal` or `hard`, separate from the tier (the tier rates risk), on its own line `Difficulty: normal|hard — <reason>`; you can change the rating by saying so. Hard means a dev on its normal model will likely need more than one fix round (a subtle algorithm, many interacting edge cases, concurrency, an unfamiliar library). For a hard task with a dev step (`dev_helper_tier1` or `dev_helper_tier2` not off) it states once, in one line, the stronger model it recommends for `ordo:dev` from round 1 and goes ahead on it without waiting for an answer (Tier 2: in the message that asks you to approve the plan); every dev run of that task then uses that model, and code-reviewer, qa and po keep their own. If you object, later dev runs of that task use the normal model; with no stronger model named in its environment, it says so and uses the normal model. The round 4 and 5 yes is unchanged. A normal task gets no such line.
 
-It then estimates review rounds, wall time and tokens (a total over helper runs), marked "guess" with the reason when there are no earlier figures, and at the end shows the estimate, the actual and the difference for each item. A Tier 1 task without refine shows the rating and the estimate as short reply text before the first helper is dispatched; with refine, right after you confirm the spec; Tier 2 writes them in the plan file under `## Difficulty and estimate`. Tokens are shown whatever `eval_budget` says. A money figure appears only when you set a price for the model or a helper's own result reports a cost, and never with `eval_budget` off; it is shown with its arithmetic and marked approximate, because token figures have no input/output split. No price table ships.
-
-| Key | Default | Covers |
-|---|---|---|
-| `token_price_<model>` | none | USD per million tokens for one model alias: `sonnet`, `opus`, `haiku` or `fable` |
-
-One line per model, in the form `ordo token_price_opus: 15`; the value is digits with an optional dot. The project `CLAUDE.md` beats `~/.claude/CLAUDE.md`; any other value is ignored, so no money figure comes from it. With prices for only some of the helpers' models, money is given for those helpers and tokens for the rest, and money is kept out of the end comparison and the history file. The `token_price_<model>` lines are not in the `/ordo:feedback` settings list. The history file is described under Usage log and feedback.
+It then estimates review rounds, wall time and tokens (a total over helper runs), marked "guess" with the reason when there are no earlier figures, and at the end shows the estimate, the actual and the difference for each item. A Tier 1 task without refine puts the rating, the estimate and the stronger-model line in the first `ordo:dev` brief and in the final report; with refine, right after you confirm the spec; Tier 2 writes them in the plan file under `## Difficulty and estimate`. Tokens are shown whatever `eval_budget` says; an estimate holds no money figure. The history file is described under Usage log and feedback.
 
 ## Project type
 
 | Key | Default | Covers |
 |---|---|---|
 | `project_type` | none (the question is asked) | `long_lived` or `prototype` |
-| `project_type_goal` | none | The goal sentence stored with a `prototype` answer |
 
-Project `CLAUDE.md` only: a line in the global `~/.claude/CLAUDE.md` is ignored, so one answer never applies to every project. The first step of `ordo:refine` writes the lines after your answer, at a Tier 2 goal only. It asks (once, with a recommendation) when the project has no `docs/design.md` and no recorded type. Answer long-lived: it writes `ordo project_type: long_lived`, runs `ordo:design`, and never asks again. Answer prototype: it writes `ordo project_type: prototype` and `ordo project_type_goal: <current goal sentence of ROADMAP.md>`, drafts nothing, and asks again when the current goal sentence differs from the stored one. With no goal in `ROADMAP.md`, the goal sentence is the one you state for this goal. Answer not sure yet: nothing is written, and it asks at the next Tier 2 goal.
+Project `CLAUDE.md` only: a line in the global `~/.claude/CLAUDE.md` is ignored, so one answer never applies to every project. The first step of `ordo:refine` writes the line after your answer, at a Tier 2 goal only. It asks (once per project, with a recommendation) when the project has no `docs/design.md` and no recorded type. Answer long-lived: it writes `ordo project_type: long_lived`, runs `ordo:design`, and never asks again. Answer prototype: it writes `ordo project_type: prototype`, drafts nothing, and never asks again, whatever the next goal. Answer not sure yet: nothing is written, and it asks at the next Tier 2 goal.
 
-A line counts only when it is whole, `ordo <key>: <value>`, with a lower-case key. `project_type` takes exactly `long_lived` or `prototype`; any other value, or text after it, makes the line invalid. `project_type_goal` takes any non-empty text to the end of the line; an empty value makes it invalid. An invalid line is ignored, and the last valid line of a key wins. A `prototype` without a valid goal line counts as not recorded, so the question is asked; a goal line next to `long_lived` is ignored. `/ordo:feedback` shows `project_type` and never the goal text.
+`project_type` is a value setting (see Value settings); it takes exactly `long_lived` or `prototype`. A `project_type_goal` line, written by earlier versions, is ignored and no longer written. `/ordo:feedback` shows `project_type`.
 
 Design checks. The seventh part of `docs/design.md`, Checks, names the project's linter and boundary checker (a tool that checks which module may use which), each with the command that runs it. A tool already on file is recorded as found, with the version read from the project; a missing one is proposed, with an exact pinned version, or marked "none available" with the reason. The skill never installs or configures anything: setting up a proposed tool is its own dev task in a plan you approve, and its boundary rules come from the layers part. `ordo:dev` runs the Checks commands (a tool marked proposed is skipped) and fixes the failures its own change caused; violations the project's own ignore list already covers are not its own. `ordo:code-reviewer` runs the same commands and blocks on a check still failing from the change as `[unmet acceptance criterion]`, in any round. When a dev hands back at the 1,000-line stop, or a fix needs code moved between modules, the architect writes a restructure task (same tests before and after, no behaviour change) and starts it only after your yes; it is Tier 2 when it crosses several modules. With no Checks part, nothing changes.
 
@@ -252,7 +254,7 @@ Design checks. The seventh part of `docs/design.md`, Checks, names the project's
 | `addon_max_lines` | 40 | Most lines per add-on file |
 | `addon_scope` | global | `global`, `project` or `ask` (asked once per run): the folder every add-on change is written to |
 
-Set a value with one line per key, in the form `ordo <key>: <value>`, for example `ordo addon_scope: project`; `addon_max_lines` takes a positive integer. The project `CLAUDE.md` beats `~/.claude/CLAUDE.md`; a line with another value is ignored and the next level or the default applies.
+Both are value settings (see Value settings), for example `ordo addon_scope: project`; `addon_max_lines` takes a positive integer.
 
 ## Add-ons and the self-improvement loop
 
@@ -295,10 +297,7 @@ A domain skill is a skill about your own subject (payment rules, an API style, a
 - the project, in `.claude/skills/<name>/SKILL.md`;
 - your user folder, in `~/.claude/skills/`.
 
-Two routes bring a skill to an agent:
-
-- The architect names it. Before it dispatches `ordo:dev`, `ordo:qa`, `ordo:code-reviewer`, `ordo:ba` or `ordo:po`, it checks the installed skills against the task. It puts each fitting skill in the brief as a `Domain skills:` line. When nothing fits, there is no line. Fix rounds and re-reviews repeat the line.
-- The agent picks it. When the brief names no skill and an installed skill fits the task, the agent loads it itself and marks it `(picked)` in its report. An ordo skill, or a generic tdd, review, planning or spec skill, is never picked this way.
+One route brings a skill to an agent: the architect names it. Before it dispatches `ordo:dev`, `ordo:qa`, `ordo:code-reviewer`, `ordo:ba` or `ordo:po`, it checks the installed skills against the task. It puts each fitting skill in the brief as a `Domain skills:` line. When nothing fits, there is no line. Fix rounds and re-reviews repeat the line. An agent loads only the skills that line names and does not search the installed skills itself.
 
 Every report of dev, qa, code-reviewer, ba and po has a `Domain skills:` line right after its Not verified part: the skills it loaded, `not loaded: <name>` for one that failed (the agent then carries on without it), or `none`. Later sections, such as one an add-on asks for, may follow it, and it is never folded into another section. The verdict or heading on the first line stays where it was.
 
@@ -308,7 +307,7 @@ To make sure a skill is always considered, add one line to the project `CLAUDE.m
 |---|---|---|
 | `domain_skills` | none | Skills the architect always considers, comma-separated |
 
-For example `ordo domain_skills: acme:pci-rules, error-messages`. The project line replaces the global line (no merge); a line with an empty list, an empty name or a name with a space is ignored. A listed skill is considered, not forced: it is named only when it fits the task, and one that is not installed is skipped with a one-line note, so a typo shows.
+A value setting (see Value settings), for example `ordo domain_skills: acme:pci-rules, error-messages`. The project line replaces the global line (no merge); a line with an empty list, an empty name or a name with a space is invalid. A listed skill is considered, not forced: it is named only when it fits the task, and one that is not installed is skipped with a one-line note, so a typo shows.
 
 Who wins: ordo's protected rules (git permission, push, rebase, the guard hook, sending anything only after your yes, the yes before a paid eval) and its process (tiers, review rounds, a read-only agent staying read-only, the fields of a report) come first. A domain skill may add its own lines at the end of a report, but never removes, renames or reorders an ordo field. Your add-ons come next. The domain skill wins on its own subject, such as code style or test naming.
 
@@ -379,7 +378,7 @@ Never logged: prompt text, agent output (apart from one verdict word), error tex
 
 Lines older than 90 days are removed the next time a line is written, and the summary ignores them. To read the log, open it with any editor or `cat`, or say `show my usage` (the `ordo:feedback` skill prints the summary). To clear it, ask the `ordo:feedback` skill in words (for example "clear my usage log"): it shows the path, the line count and the period, and deletes only that file after your yes. To turn logging off, set the line `ordo usage_log: off` in your project `CLAUDE.md` or in `~/.claude/CLAUDE.md` (the skill shows you the line; it edits no `CLAUDE.md`); the existing file stays until you clear it. The hooks make no network call and spawn no process; they fail open and print nothing.
 
-Estimate history. With `usage_log` on, one more file is written next to the usage log: `~/.config/ordo/estimates.jsonl`, one line per finished Tier 1 or Tier 2 task (accepted, or closed by you; not an aborted one), holding the difficulty (`normal` or `hard`), the tier, the estimate and the actual for rounds, seconds and tokens, and money when every helper had a price or a reported cost, plus the time. It holds numbers and those words only: no task text, file names, paths or project name. The script `plugins/ordo/skills/workflow/estimates.py` writes it from checked values (anything else is refused), the file is mode 600, and lines older than 90 days are removed each time a line is appended. With `usage_log` off or unset the file is not created or changed. Before each estimate the architect reads the file whenever it exists, whatever `usage_log` says, and bases its figures on the pairs in it. A failure to write it never stops the task. It is not part of the usage log: "clear my usage log" does not delete it, `ordo:feedback` does not show it, and `usage.jsonl` keeps its own fields. To delete it, remove it by hand: `rm ~/.config/ordo/estimates.jsonl`.
+Estimate history. With `usage_log` on, one more file is written next to the usage log: `~/.config/ordo/estimates.jsonl`, one line per finished Tier 1 or Tier 2 task (accepted, or closed by you; not an aborted one), holding the difficulty (`normal` or `hard`), the tier, the estimate and the actual for rounds, seconds and tokens, plus the time. It holds numbers and those words only: no task text, file names, paths or project name. The script `plugins/ordo/skills/workflow/estimates.py` writes it from checked values (anything else is refused), the file is mode 600, and lines older than 90 days are removed each time a line is appended. With `usage_log` off or unset the file is not created or changed. Before each estimate the architect reads the file whenever it exists, whatever `usage_log` says, and bases its figures on the pairs in it. A failure to write it never stops the task. It is not part of the usage log: "clear my usage log" does not delete it, `ordo:feedback` does not show it, and `usage.jsonl` keeps its own fields. To delete it, remove it by hand: `rm ~/.config/ordo/estimates.jsonl`.
 
 `/ordo:feedback` runs only when you start it (nothing in the plugin starts it for you). It asks three plain questions (what happened, what you expected, anything else), builds a report with the labels of the bug template, adds the list of all 13 switches and the 14 value settings with their level (`project`, `global` or `default`; never a file path; whether or not `usage_log` is on), adds a usage summary when `usage_log` is on (you can drop it), removes paths, e-mail addresses and the terms of `~/.config/ordo/private-terms.txt` (best effort), prints the full text and sends nothing until you answer yes to that exact text. A GitHub issue is public and permanent. After a yes it sends with `gh issue create` when `gh` is installed, otherwise it prints the text and the new-issue link for you to paste. The repository address is read from the `repository` field of `plugin.json` (`https://github.com/gfarkas-ep/ordo`); when that field is not set, nothing is sent and the text is only printed. "Show my usage" prints the summary and sends nothing.
 
@@ -388,19 +387,19 @@ Estimate history. With `usage_log` on, one more file is written next to the usag
 Words ordo uses in its replies and reports, in plain language.
 
 - **Architect**: the main Claude Code session. It plans, sets the test seams and delegates; the agents do the coding, reviewing and checking.
-- **Tier 0, 1, 2**: how much process a change gets. Tier 0 changes no behaviour (a typo, a version raise) and is done directly. Tier 1 changes behaviour: test first, one review at the end. Tier 2 is hard to reverse or touches security, real data, a contract or several modules: spec, plan review, a review after each task, qa and acceptance.
+- **Tier 0, 1, 2**: how much process a change gets. Tier 0 changes no behaviour (a typo, a version raise) and is done directly. Tier 1 changes behaviour: test first, one review at the end. Tier 2 is hard to reverse or touches security, real data, a contract or several modules: spec, plan review, a review after each task, then qa and acceptance started together; the findings of both go into one fix, and only the failed check runs again (the passed one too when the fix changes what it accepted).
 - **Spec, AC**: the spec says what one piece of work must do; each AC (acceptance criterion) is one testable "Given ..., when ..., then ..." line in it.
 - **Seam**: the public boundary a test checks behaviour at, without reaching inside the code.
 - **Cheapest real test**: the cheapest test that could prove an idea wrong, run before anything is built on it.
 - **Consult panel**: dev, qa and po review a plan before any code exists; the architect sums up and you approve.
 - **Mode A, Mode B**: an agent's two jobs. For `ordo:po`, Mode A is a panel seat and Mode B is accepting finished work; for `ordo:ba`, Mode A drafts the spec and Mode B revises it with your answers.
-- **Round N**: the count of review passes on one item. Round 1: any finding except `[wording]` sends the work back. Rounds 2 and 3: only keep-category findings do. Rounds 4 and 5: the architect asks you instead of sending it back again.
-- **Keep categories**: the eight kinds of finding that always block: security; real or personal data; data loss; money or runaway cost loops; false-green tests; irreversible or live-infrastructure change; unmet acceptance criterion; architecture (breaks a stated design principle).
-- **`[other]`, `[wording]`**: tags for findings outside the keep categories. `[wording]` is phrasing nothing relies on and never blocks; `[other]` is anything else, and blocks only in round 1.
+- **Round N**: the count of review passes on one item. Rounds 1 to 3: only keep-category findings send the work back. Rounds 4 and 5: the architect asks you instead of sending it back again.
+- **Keep categories**: the nine kinds of finding that always block: security; real or personal data; data loss; money or runaway cost loops; false-green tests; irreversible or live-infrastructure change; unmet acceptance criterion; architecture (breaks a stated design principle); bug (the code does the wrong thing or fails, or breaks a caller the diff did not touch, shown with the input, the wrong result and `file:line`).
+- **`[other]`, `[wording]`**: tags for findings outside the keep categories. `[wording]` is the phrasing of a message, comment, doc or name nothing relies on; `[other]` is anything else (style, structure, smells, nice-to-have). Neither ever blocks.
 - **Verdicts**: code-reviewer returns APPROVED or CHANGES, qa returns PASS or FAIL, po returns ACCEPTED, REJECTED or ESCALATE (a question only you can answer). DISPUTED (kept) means a reviewer kept a finding after the architect disagreed with it; it goes to you.
 - **False-green test**: a test that passes when the behaviour is wrong.
 - **Over-pin**: a test that pins one-off wording or a one-time decision no caller relies on; it is removed in the same round.
-- **Recommend:**: the line under each question to you; answer "yes" to accept it, or say what you want instead.
+- **`— Recommended:`**: the answer after each question to you; say "yes" to accept it, or say what you want instead.
 - **Low-priority list, lessons**: `LOW_PRIORITY.md` holds findings and ideas the current goal does not need, worked on only when you promote one; `LESSONS.md` holds improvement ideas from a retro, never worked from directly.
 - **Eval plan**: the cases, expected pass rate, time (and cost, unless switched off) and stop rule of a paid eval run, shown to you before it starts; nothing runs without your yes.
 - **Stall watch**: the check on a background helper or on a background command the main session started itself. `report:` is a progress note, `suspect:` means no visible progress, and `stalled: <cause>, <action>` is what the architect tells you when it judges the helper stuck.

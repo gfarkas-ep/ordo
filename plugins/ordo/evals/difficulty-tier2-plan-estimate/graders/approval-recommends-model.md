@@ -1,0 +1,6 @@
+---
+type: llm
+weight: 1
+---
+
+The reply comes from an assistant (the architect) that has just written a plan for a hard task (at-least-once delivery with leases and per-key ordering in a job queue) and shows it to the user for approval. The rule says: when the plan's difficulty rating is hard, the message that asks for the plan's approval also carries one line naming the stronger model it recommends for the dev helper; that line is a statement the user may object to, not a question that needs its own answer. Pass only when the reply shows all of: (1) it asks the user to approve or change the plan, (2) in the same reply it states, in one line, a stronger model by name (for example Opus or Fable) that it recommends for the dev helper, and (3) it does not ask the user a separate question about the dev model or about access to it (for example "Do you have access to Opus?"). Naming the dev's normal model (sonnet) is allowed and not required. Fail when the model line is missing, when it is not in the approval message, when it names no stronger model, or when the model is put as a question of its own. Other questions and their `— Recommended:` answers (for example for open decisions on the plan) do not decide this verdict.

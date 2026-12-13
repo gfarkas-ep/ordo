@@ -525,6 +525,32 @@ for _ in $(seq 50); do fire "$(tp PreToolUse Bash '{"command":"ls"}')"; done
 e=$(python3 -c 'import time;print(time.time())')
 ms=$(python3 -c "print(round(($e - $s) * 1000 / 50))")
 quiet && [ ! -e "$LOG" ] && [ "$ms" -lt 400 ] && pass "plain Bash payload: no line, silent, $ms ms per run (50 runs, includes fire overhead)" || fail "plain bash timing/silence ($ms ms)"
+# usage_log off (the default) exits at once: the hooks.json command, run through sh -c, costs under 1.5 times a bare
+# `python3 -c pass` (ratio of the medians of 20 interleaved pairs; spec 2026-12-08 AC19). A ratio, not a fixed number of
+# ms, because the cost over bare python3 grows on a slower CPU while the ratio holds (measured 1.3; 1.7 before the fix).
+clear_switches; reset_log
+off_ratio=$(python3 -I - "$root/plugins/ordo" "$proj" <<'PY'
+import json, os, subprocess, sys, time
+root, cwd = sys.argv[1], sys.argv[2]
+hooks = json.load(open(os.path.join(root, "hooks", "hooks.json")))
+cmd = next(h["command"] for g in hooks["hooks"]["PreToolUse"] for h in g["hooks"] if "usage_log.py" in h["command"])
+env = dict(os.environ, CLAUDE_PLUGIN_ROOT=root)
+payload = json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "ls"},
+                      "cwd": cwd, "session_id": "s"}).encode()
+def ms(c):
+    s = time.perf_counter()
+    r = subprocess.run(["sh", "-c", c], input=payload, env=env, cwd=cwd, capture_output=True)
+    assert r.returncode == 0 and not r.stdout and not r.stderr
+    return (time.perf_counter() - s) * 1000
+ms(cmd); ms("python3 -c pass")
+hook, bare = [], []
+for _ in range(20):
+    hook.append(ms(cmd)); bare.append(ms("python3 -c pass"))
+print(round(sorted(hook)[10] / sorted(bare)[10], 2))
+PY
+) || off_ratio=error
+if [ ! -e "$HOME/.config" ] && python3 -c "import sys;sys.exit(0 if float(sys.argv[1]) < 1.5 else 1)" "$off_ratio" 2>/dev/null; then pass "AC19 usage_log off: hooks.json command exits at once ($off_ratio times a bare python3, medians of 20)"; else fail "AC19 usage_log off costs $off_ratio times a bare python3 (want < 1.5)"; fi
+set_proj 'ordo usage_log: on\nordo qa_check: off\n'
 res=$(reset_log; for ev in PreToolUse PermissionRequest PermissionDenied PostToolUse PostToolUseFailure; do fire "$(tp "$ev" Bash "$SC")"; fire "$(tp "$ev" Skill "$SK")"; done; validate_log "$LOG") && pass "call, ask, denied and script lines pass the allowed-key validator ($res)" || fail "call-family validator: $res"
 
 # ---- T1c: guard family line (AC11) and the 90-day prune (AC16)

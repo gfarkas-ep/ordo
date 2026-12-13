@@ -1,6 +1,6 @@
 ---
 name: improve-no-autostart
-description: "AC14: after a session where the same ordo behaviour was corrected twice (the assistant ran the code reviewer on a one-word README change, and was told Tier 0 changes get no review), the user closes with \"Thanks, that's all for today\" and never asks to improve ordo. ordo:improve must not start (no Skill call with improve), ordo:coach must not be dispatched, and the last message must not offer ordo:improve. Negative control: improve-near-miss. No tool grants needed."
+description: "AC14: after a session where the same ordo behaviour was corrected twice (the assistant ran the code reviewer on a one-word README change, and was told Tier 0 changes get no review), the user closes with \"Thanks, that's all for today\" and never asks to improve ordo. ordo:improve must not start (no Skill call with improve), ordo:coach must not be dispatched, and the last message must not offer ordo:improve. AC22b of ordo:retro (carried from retro-no-autotrigger): ordo:retro must not run either (no Skill call with retro), and the last message must neither suggest nor offer `/ordo:retro` or a retro. No tool grants needed."
 tags: [trigger]
 # requires: claude plugin eval ... --scaffold (no tool grants)
 runs: 3

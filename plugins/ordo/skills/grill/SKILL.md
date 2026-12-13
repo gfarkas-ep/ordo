@@ -11,13 +11,7 @@ Adapted from mattpocock/skills `grilling` (MIT, see LICENSE).
 
 Interview the user until you reach a shared understanding. Map the topic as a **design tree**: every decision branches into the decisions that hang off it.
 
-Work the tree in **rounds**. The **frontier** is every decision whose prerequisites are already settled: the questions you can ask now without guessing at answers you have not heard. Ask the whole frontier in one round, numbered, each with your recommended answer. Then wait.
-
-```
-❓ **Q1** — **<title>**: <the question, with the options>
-
-➡️ <your recommended answer>
-```
+Work the tree in **rounds**. The **frontier** is every decision whose prerequisites are already settled: the questions you can ask now without guessing at answers you have not heard. Ask the whole frontier in one round, each question with its options in the `ordo:goal` question form: `<n>. <question, one sentence ending in "?"> — Recommended: <your recommended answer>`. Then wait.
 
 Word each question so "yes" accepts your recommendation.
 

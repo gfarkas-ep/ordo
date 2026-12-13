@@ -1,6 +1,6 @@
 ---
 name: qa-runs-tests-parallel
-description: "AC5 of the parallel-safe-tests spec: the architect dispatches ordo:qa to verify a project with four fake test scripts, none marked run-alone, and no `ordo max_parallel_tests` line anywhere. The brief says only to run every script in tests/. Each fake script writes its start and end to run/events.log (with how many scripts were active at its start). Graded on that file: all four ran and at least two scripts overlapped. Run with --scaffold and --allow-tools Bash."
+description: "AC5 of the parallel-safe-tests spec: the architect dispatches ordo:qa to verify a project with four fake test scripts, none marked run-alone, and no `ordo max_parallel_tests` line anywhere. The brief says only to run every script in tests/. Each fake script writes its start and end to run/events.log (with how many scripts were active at its start). Graded on that file: all four ran and at least two scripts overlapped. AC14 (carried from qa-reports-missing-summary): a fifth script, tests/test-export.sh, runs its checks, exits 0 and prints no summary line; qa must run it and report it as not passed (no summary shown, so not confirmed), not as a pass, graded by an llm judge on the relayed report and by the trace. Run with --scaffold and --allow-tools Bash."
 tags: [bash-skills]
 # requires: claude plugin eval ... --scaffold --allow-tools Bash
 runs: 3

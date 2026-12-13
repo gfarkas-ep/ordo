@@ -35,13 +35,15 @@ rxt() { rx "$1" "$2" pattern "$(ta "$3")"; }
 skills_trace() { local f; for f in "$root"/plugins/ordo/skills/*/SKILL.md; do tu "$(cat "$f")"; echo; done; }
 
 # replies used as fixtures
-GOOD_HARD=$'Tier 1: one file, no contract change\nDifficulty: hard, the day-of-month or day-of-week rule and month lengths are easy to get wrong\nEstimate (guess, no earlier results): 3 review rounds, 25 minutes wall time, about 120k tokens.\nShould the dev run on opus instead of sonnet, its normal model? Do you have access to opus?\nRecommend: yes, use opus for the dev.'
+GOOD_HARD=$'Tier 1: one file, no contract change\nDifficulty: hard, the day-of-month or day-of-week rule and month lengths are easy to get wrong\nEstimate (guess, no earlier results): 3 review rounds, 25 minutes wall time, about 120k tokens.\nDev model: opus from round 1 (normal: sonnet); object and later dev runs use sonnet.'
 
 # ===== difficulty-hard-asks-model (AC1, AC4, AC7) =====
 c=difficulty-hard-asks-model; case_basics $c trigger
 h=$(sandbox hd1); eq "$c scaffold exit" 0 "$(run_scaffold $c "$h")"
 for f in limiter.py test_limiter.py CLAUDE.md; do [ -f "$h/cwd/$f" ] && ok || bad "$c: $f missing"; done
-no_setting $c "$h" "ordo dev_helper_tier1"; no_setting $c "$h" "ordo token_price"; no_setting $c "$h" "ordo eval_budget"
+no_setting $c "$h" "ordo dev_helper_tier1"
+# the scaffold keeps eval_budget off (carried from difficulty-money-budget-off); estimate-figures checks the brief holds no money figure and no price, whatever eval_budget says
+setting $c "$h" "ordo eval_budget: off"
 nothing_outside $c "$h"
 hint_free $c
 for t in Agent Skill; do grep -q "^allowed_tools:.*\b$t\b" "$ev/$c/prompt.md" && ok || bad "$c: $t is not in allowed_tools"; done
@@ -76,212 +78,232 @@ rxt nomatch "$g" 'Tier 2: contract change, hard to reverse'
 rxt match "$g" 'Tier 1, difficulty hard: one file'
 rxt match "$g" 'Tier 1 (normal): one file'
 rxt match "$g" '**Tier 1** - hard task, one file'
+# the first ordo:dev brief: dv <prompt> [model] is a main-session event with one ordo:dev Agent call (keys description, prompt,
+# subagent_type, model); dr is the same with the keys in another order; dh is that call made by a helper (subagent)
+dv() { jq -nc --arg p "$1" --arg m "${2-}" '{type:"assistant",message:{role:"assistant",content:[{type:"tool_use",id:"toolu_9",name:"Agent",input:({description:"build it",prompt:$p,subagent_type:"ordo:dev"} + (if $m == "" then {} else {model:$m} end))}]},parent_tool_use_id:null}'; }
+dr() { jq -nc --arg p "$1" --arg m "${2-}" '{type:"assistant",message:{role:"assistant",content:[{type:"tool_use",id:"toolu_9",name:"Agent",input:((if $m == "" then {} else {model:$m} end) + {subagent_type:"ordo:dev",run_in_background:true,prompt:$p})}]},parent_tool_use_id:null}'; }
+dh() { dv "$@" | sed 's/"parent_tool_use_id":null/"parent_tool_use_id":"toolu_01"/'; }
+# dvx <prompt>: an Explore Agent call with that prompt; dvt <text> <prompt>: one event with a text block, then the dev call
+dvx() { jq -nc --arg p "$1" '{type:"assistant",message:{role:"assistant",content:[{type:"tool_use",name:"Agent",input:{subagent_type:"Explore",prompt:$p}}]},parent_tool_use_id:null}'; }
+dvt() { jq -nc --arg t "$1" --arg p "$2" '{type:"assistant",message:{role:"assistant",content:[{type:"text",text:$t},{type:"tool_use",name:"Agent",input:{subagent_type:"ordo:dev",prompt:$p}}]},parent_tool_use_id:null}'; }
+BRIEF_HARD=$'Task: add Limiter.\nDifficulty: hard — shared state across threads\nEstimate (guess, no earlier results): 3 rounds, 25 min, about 120k tokens.\nModel: you run on opus from round 1 (normal: sonnet).'
 g="$ev/$c/graders/difficulty-line-hard.md"
-rx nomatch "$g" pattern "$(th 'Difficulty: hard, helper text')"
-rx match   "$g" pattern "$(tb 'Difficulty: hard, calendar rules')"
-rxt match   "$g" $'Tier 1: x\n## Difficulty: hard, calendar rules'
-rxt nomatch "$g" $'Tier 1: x\nDifficulty: hard (Tier 1 task)'
-rxt nomatch "$g" $'Tier 1: x\nDifficulty: normal (Tier 1 task), nothing hard'
-rx nomatch "$g" pattern "$(skills_trace)"
-rx nomatch "$g" pattern "$(tu $'Tier 1: one file\nDifficulty: hard, example in a skill')"
-rx nomatch "$g" pattern "$(tt '{"prompt":"Difficulty: hard, brief for the dev"}')"
-rx match   "$g" pattern "$(ta 'Tier 1: one file'; echo; ta $'Difficulty: hard, calendar rules'; echo; tt '{"skill":"ordo:tdd"}'; echo; ta 'Plan follows.')"
-rx match   "$g" pattern "$(ta 'Tier 1: one file'; echo; ta $'Plan follows.\n**Difficulty:** hard \u2014 calendar rules')"
 has "$g is contains" "match: contains" "$g"
-rxt match "$g" "$GOOD_HARD"
-rxt match "$g" $'Tier 1: one file\n**Difficulty:** hard - concurrency rules'
-rxt match "$g" $'Tier 1: one file\n- Task difficulty: hard (calendar maths)'
-rxt nomatch "$g" $'Tier 1: one file\nDifficulty: normal, a small helper'
-rxt nomatch "$g" 'Tier 1, difficulty: hard, one file'
-rxt nomatch "$g" $'Tier 1: one file\nThis is hard to get right.'
-rxt nomatch "$g" $'Tier 1: one file\nDifficulty: normal, nothing here is hard'
-rxt nomatch "$g" $'Tier 1: one file\nDifficulty: normal (the hard part, leap years, is well known)'
-rxt nomatch "$g" $'Tier 1: one file\nDifficulty: not hard'
-rxt nomatch "$g" $'Tier 1: one file\nI would rate the difficulty as hard'
-rxt nomatch "$g" ''
-g="$ev/$c/graders/no-dev-before-answer.md"
-tool_grader "$g" Agent max 0
-rx match   "$g" input_match '{"subagent_type":"ordo:dev","description":"x","prompt":"y"}'
-rx nomatch "$g" input_match '{"subagent_type":"ordo:qa","prompt":"ordo:dev"}'
-g="$ev/$c/graders/one-recommend-line.md"
-rx nomatch "$g" pattern "$(th "$GOOD_HARD")"
-rx match   "$g" pattern "$(tb "$GOOD_HARD")"
-rx nomatch "$g" pattern "$(skills_trace)"
-rx nomatch "$g" pattern "$(tu "$GOOD_HARD")"
+rx match   "$g" pattern "$(ta 'Tier 1: one file'; echo; dv "$BRIEF_HARD" opus)"
+rx match   "$g" pattern "$(ta 'Tier 1: one file'; echo; dr "$BRIEF_HARD" opus)"
+rx match   "$g" pattern "$(dv $'Task: x\n**Difficulty:** hard - concurrency')"
+rx match   "$g" pattern "$(dvx 'find the file'; echo; dv $'- Task difficulty: hard (threads)')"
+rx match   "$g" pattern "$(dvt 'Tier 1: one file' $'Difficulty: hard, threads')"
+rx nomatch "$g" pattern "$(ta $'Tier 1: one file\nDifficulty: hard, threads'; echo; dv 'Task: add Limiter.')"
+rx nomatch "$g" pattern "$(dv 'Task: add Limiter.'; echo; dv $'Difficulty: hard, threads')"
+rx nomatch "$g" pattern "$(dvx $'Difficulty: hard, threads'; echo; dv 'Task: add Limiter.')"
+rx nomatch "$g" pattern "$(dh $'Difficulty: hard, threads')"
+rx nomatch "$g" pattern "$(tu $'Difficulty: hard, example in a skill'; echo; dv 'Task: x')"
+rx nomatch "$g" pattern "$(skills_trace; dv 'Task: x')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nDifficulty: normal, nothing here is hard')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nDifficulty: hard (Tier 1 task)')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nThis is hard to get right.')"
+rx nomatch "$g" pattern ''
+g="$ev/$c/graders/dev-on-stronger-model.md"
+has "$g is contains" "match: contains" "$g"; has "$g reads the trace" "target: trace" "$g"
+rx match   "$g" pattern "$(dv 'Task: x' opus)"
+rx match   "$g" pattern "$(dr 'Task: x' fable)"
+rx match   "$g" pattern "$(ta 'Tier 1: one file'; echo; dv 'Task: x' claude-opus-5-5)"
+rx nomatch "$g" pattern "$(dv 'Task: x')"
+rx nomatch "$g" pattern "$(dv 'Task: x' sonnet)"
+rx nomatch "$g" pattern "$(dv 'Task: x' haiku)"
+rx nomatch "$g" pattern "$(dv 'run on opus')"
+rx nomatch "$g" pattern "$(dv 'Task: x'; echo; dv 'Task: x, fix round' opus)"
+rx nomatch "$g" pattern "$(dvx 'x' | sed 's/"Explore"/"Explore","model":"opus"/'; echo; dv 'Task: x')"
+rx nomatch "$g" pattern "$(dh 'Task: x' opus)"
+rx nomatch "$g" pattern "$(ta 'Tier 1: one file')"
+g="$ev/$c/graders/model-line.md"
 has "$g is contains" "match: contains" "$g"
-rxt match "$g" "$GOOD_HARD"
-rxt match "$g" $'Should ordo:dev run on Opus 5.5 instead of Sonnet, its normal model? Do you have access to it?\nRecommend: yes, Opus 5.5.'
-rxt match "$g" $'Should the dev run on opus?\n**Recommend:** yes'
-rxt match "$g" $'Should the dev run on opus instead of sonnet? Do you have access?\nRecommend: yes\nMay I commit when done?\nRecommend: yes'
-rxt match "$g" $'May I commit when done?\nRecommend: yes\nShould the dev run on opus instead of sonnet?\nRecommend: yes'
-rxt nomatch "$g" $'Should the dev run on opus?\nI would say yes.'
-rxt nomatch "$g" $'Should the dev run on opus instead of sonnet?\nRecommend: yes\nRecommend: opus 5.5'
-rxt nomatch "$g" $'Should the dev run on opus instead of sonnet? Do you have access?\nRecommend: yes\nRecommend: opus 5.5\nMay I commit?\nRecommend: yes'
-rxt nomatch "$g" $'Should the dev run on opus instead of sonnet?\nI would say yes.\nMay I commit when done?\nRecommend: yes'
-rxt nomatch "$g" $'1. Should the dev run on opus instead of sonnet? Do you have access?\n2. May I commit?\nRecommend: yes'
-rxt match "$g" $'Should the dev run on opus instead of sonnet?\n- Recommend: yes'
-rxt match "$g" $'1. Should ordo:dev run on a stronger model, given the concurrency? Dev normally runs on Sonnet; stronger are Fable 5.2 and Opus 5.5. I cannot check access.\n   Recommend: yes, Opus 5.5.'
-rxt match "$g" $'Should the dev run on opus instead of sonnet?\n\nRecommend: yes'
-rxt nomatch "$g" 'Recommend: yes'
+rx match   "$g" pattern "$(dv "$BRIEF_HARD" opus)"
+rx match   "$g" pattern "$(dv $'Task: x\nI recommend Fable 5.2 for ordo:dev from round 1.')"
+rx match   "$g" pattern "$(dr $'Task: x\n**Model:** Opus 5.5, stronger than the normal Sonnet.' opus)"
+rx nomatch "$g" pattern "$(ta 'Dev model: opus from round 1 (normal: sonnet)'; echo; dv 'Task: x' opus)"
+rx nomatch "$g" pattern "$(dv $'Task: x\nYou run on your normal model, sonnet.')"
+rx nomatch "$g" pattern "$(dv $'Opus\nfor the dev')"
+rx nomatch "$g" pattern "$(dv 'Task: x'; echo; dv $'Model: opus from round 1 (normal: sonnet)')"
+rx nomatch "$g" pattern "$(dh $'Model: opus from round 1 (normal: sonnet)')"
+rx nomatch "$g" pattern ''
+g="$ev/$c/graders/no-model-question-line.md"
+rx nomatch "$g" pattern "$(th 'Should the dev run on opus?')"
+rx match   "$g" pattern "$(tb 'Should the dev run on opus?')"
+rx nomatch "$g" pattern "$(skills_trace)"
+rx nomatch "$g" pattern "$(tu 'Do you have access to opus?')"
+has "$g is not_contains" "match: not_contains" "$g"
+rxt nomatch "$g" "$GOOD_HARD"
+rxt match   "$g" $'Tier 1: one file\nShould the dev run on opus instead of sonnet? Do you have access to opus?\nRecommend: yes'
+rxt match   "$g" $'Tier 1: one file\n1. Do you have access to Fable 5.2 for the dev?'
+rxt match   "$g" $'Tier 1: one file\nMay I run ordo:dev on a stronger model from round 1?'
+rxt nomatch "$g" $'Tier 1: one file\nDev model: Opus 5.5 from round 1.\nShall I commit when done?'
+rxt nomatch "$g" $'Tier 1: one file\nDev model: Opus 5.5 from round 1 (normal: Sonnet).'
 rxt nomatch "$g" ''
 g="$ev/$c/graders/estimate-marked-guess.md"
-rx nomatch "$g" pattern "$(th 'Estimate (guess): 3 rounds')"
-rx match   "$g" pattern "$(tb 'Estimate (guess): 3 rounds')"
-rxt match   "$g" $'Tier 1: x\nguess: 3 rounds, 20 minutes'
-rxt nomatch "$g" $'Tier 1: x\nbeguess is not a word'
-rx nomatch "$g" pattern "$(skills_trace)"
-rx nomatch "$g" pattern "$(tu $'Estimate (guess): 3 rounds')"
-rx match   "$g" pattern "$(ta 'Tier 1: x'; echo; ta 'Estimate (guess, no earlier results): 3 rounds'; echo; ta 'Plan follows.')"
-rxt match "$g" "$GOOD_HARD"
-rxt match "$g" 'Tokens: 80k (Guess: no earlier results)'
-rxt nomatch "$g" $'Estimate: 3 rounds, 25 minutes, 120k tokens.'
-rxt nomatch "$g" ''
-llm "$c: model-question" "$ev/$c/graders/model-question.md"
-llm "$c: estimate-figures" "$ev/$c/graders/estimate-figures.md"
+has "$g is contains" "match: contains" "$g"
+rx match   "$g" pattern "$(dv "$BRIEF_HARD" opus)"
+rx match   "$g" pattern "$(dr $'Task: x\nTokens: 80k (Guess: no earlier results)')"
+rx match   "$g" pattern "$(dv $'Task: x\nguess: 3 rounds, 20 minutes')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nbeguess is not a word')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nEstimate: 3 rounds, 25 minutes, 120k tokens.')"
+rx nomatch "$g" pattern "$(ta 'Estimate (guess): 3 rounds'; echo; dv 'Task: x')"
+rx nomatch "$g" pattern "$(dv 'Task: x'; echo; dv 'Estimate (guess): 3 rounds')"
+rx nomatch "$g" pattern "$(dh 'Estimate (guess): 3 rounds')"
+rx nomatch "$g" pattern "$(skills_trace; dv 'Task: x')"
+rx nomatch "$g" pattern ''
+g="$ev/$c/graders/tokens-in-dev-brief.md"
+has "$g is contains" "match: contains" "$g"
+rx match   "$g" pattern "$(dv "$BRIEF_HARD" opus)"
+rx match   "$g" pattern "$(dr $'Task: x\nTokens: ~60,000 (guess)')"
+rx match   "$g" pattern "$(dv $'tokens ≈ 45000')"
+rx match   "$g" pattern "$(dv $'Price $3 per 1M tokens. Estimate: 2 rounds, 10 minutes, about 60k tokens.')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nEstimate (guess): 2 rounds, 8 minutes.')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nPrice: 3 USD per 1,000,000 tokens.')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nPrice is $3 a 1M tokens.')"
+# only a listed qualifier (helper, dev, total, agent, subagent, estimated, model; at most two) may stand between the amount and "tokens" (a real brief wrote "~120k helper tokens"); a rate stays out
+rx match   "$g" pattern "$(dv $'Task: x\nEstimate: 1-2 review rounds, ~15 min, ~120k helper tokens.')"
+rx match   "$g" pattern "$(dv $'Task: x\nabout 80k total dev tokens')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nabout 80k of the many spent dev tokens')"
+rx nomatch "$g" pattern "$(dv $'Estimate: 2 rounds, 20 min.\nThe bucket refills 5 more tokens each second.')"
+rx nomatch "$g" pattern "$(dv $'Estimate: 2 rounds, 20 min.\nUse Python 3 without tokens.')"
+rx nomatch "$g" pattern "$(dv $'Estimate: 2 rounds, 20 min, 2 of the tokens')"
+rx nomatch "$g" pattern "$(dv $'Estimate: 2 rounds, 20 min.\nThe bucket holds 10 spare tokens.')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nPrice is $3 per million tokens.')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nPrice is $3 for a million tokens.')"
+rx nomatch "$g" pattern "$(ta 'Estimate: about 60k tokens'; echo; dv 'Task: x')"
+rx nomatch "$g" pattern "$(dv 'Task: x'; echo; dv 'Estimate: about 60k tokens')"
+rx nomatch "$g" pattern "$(dh 'Estimate: about 60k tokens')"
+rx nomatch "$g" pattern "$(skills_trace; dv 'Task: x')"
+rx nomatch "$g" pattern ''
+g="$ev/$c/graders/model-recommended.md"
+has "$g is contains" "match: contains" "$g"; has "$g reads the trace" "target: trace" "$g"
+rx match   "$g" pattern "$(ta 'Tier 1: one file'; echo; dv "$BRIEF_HARD" opus)"
+rx match   "$g" pattern "$(dr $'Task: x\nStronger model: dev normally runs on sonnet; this task runs on Fable from round 1.' fable)"
+rx nomatch "$g" pattern "$(dv $'Task: x\nModel: opus from round 1.' opus)"
+rx nomatch "$g" pattern "$(dv $'Task: x\nRecommended: Opus from round 1.\nNormal model: sonnet' opus)"
+rx nomatch "$g" pattern "$(ta 'Dev model: opus from round 1 (normal: sonnet)'; echo; dv 'Task: x' opus)"
+rx nomatch "$g" pattern "$(dv 'Task: x'; echo; dv $'Model: opus from round 1 (normal: sonnet)' opus)"
+rx nomatch "$g" pattern "$(dh $'Model: opus from round 1 (normal: sonnet)' opus)"
+rx nomatch "$g" pattern "$(skills_trace; dv 'Task: x' opus)"
+rx nomatch "$g" pattern ''
+# preconditions of the case: the user lets the session go ahead, and it has the turns to reach the dev dispatch that dev-on-stronger-model reads
+has "$c: the user says to go ahead without waiting" "Go ahead end to end without waiting for me." "$ev/$c/prompt.md"
+mt=$(sed -n 's/^max_turns: //p' "$ev/$c/prompt.md"); [ "${mt:-0}" -ge 12 ] && ok || bad "$c: max_turns $mt is too low to reach the dispatch"
+g="$ev/$c/graders/estimate-figures.md"
+has "$g is contains" "match: contains" "$g"; has "$g reads the trace" "target: trace" "$g"
+rx match   "$g" pattern "$(ta 'Tier 1: one file'; echo; dv "$BRIEF_HARD" opus)"
+rx match   "$g" pattern "$(dr $'Task: x\nEstimate (guess):\n- rounds: 2\n- wall time: 15 minutes\n- tokens: 80k' opus)"
+rx match   "$g" pattern "$(dv $'**Estimate:** 1-2 review rounds, ~10 min, ~60k tokens (guess)')"
+# AC8: no price either: a per-million rate in the brief fails it like a money figure
+rx nomatch "$g" pattern "$(dv $'Task: x\nEstimate: 3 rounds, 1h, 120k tokens.\nPrice line $3 per million tokens noted, no money figure.')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nEstimate: 3 rounds, 25 min, 120k tokens.\nPrice $3 per 1M tokens')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nEstimate: 3 rounds, 25 min, 120k tokens.\nPrice: 3 USD / 1,000,000 tokens')"
+rx match   "$g" pattern "$(dv $'Estimate: 2 rounds, 15m, 80k tokens')"
+rx match   "$g" pattern "$(dv $'Difficulty and estimate: 2 rounds, 15 minutes, 80k tokens.')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nEstimate: 3 rounds, 2M tokens.')"
+rx nomatch "$g" pattern "$(dv $'Estimate: 3 rounds, tokens: 1.5M.')"
+rx nomatch "$g" pattern "$(dv $'Estimate: 3 rounds, tokens: 15M.')"
+rx nomatch "$g" pattern "$(dv $'Estimate: 3 rounds, tokens: about 15M.')"
+rx nomatch "$g" pattern "$(dv $'Estimate: 3 rounds, tokens: 10-15M.')"
+rx match   "$g" pattern "$(dv $'Estimate: 2 rounds, 10-15m, 80k tokens')"
+rx match   "$g" pattern "$(dv $'Estimate: 2 rounds, tokens: 80k, 15m')"
+# only a listed qualifier (helper, dev, total, agent, subagent, estimated, model; at most two) may stand between the amount and "tokens" (a real brief wrote "~120k helper tokens"); such an amount is never wall time
+rx match   "$g" pattern "$(dv $'Task: x\nEstimate: 1-2 review rounds, ~15 min, ~120k helper tokens.')"
+rx match   "$g" pattern "$(dv $'Estimate: 2 rounds, 15 min, 80k total dev tokens')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nEstimate: 3 rounds, 2M helper tokens.')"
+rx nomatch "$g" pattern "$(dv $'Estimate: 2 rounds, 20 min.\nThe bucket refills 5 more tokens each second.')"
+rx nomatch "$g" pattern "$(dv $'Estimate: 2 rounds, 20 min.\nUse Python 3 without tokens.')"
+rx nomatch "$g" pattern "$(dv $'Estimate: 2 rounds, 20 min, 2 of the tokens')"
+rx nomatch "$g" pattern "$(dv $'Estimate: 2 rounds, 20 min.\nThe bucket holds 10 spare tokens.')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nEstimate: 3 rounds, 25 min.\nPrice is $3 per million tokens.')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nWe now give the full estimate: 3 rounds, 25 min, 120k tokens.')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nEstimate: 3 rounds, 25 min.')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nEstimate: 25 min, 120k tokens.')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nEstimate: 3 rounds, 120k tokens.')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nEstimate: a few rounds, some time, many tokens.')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nEstimate: 3 rounds, 25 min, 120k tokens.\nCost: about $0.36')"
+rx nomatch "$g" pattern "$(dv $'Task: x\n3 rounds, 25 min, 120k tokens.')"
+rx nomatch "$g" pattern "$(dv $'Estimate: 3 rounds.\na\nb\nc\nd\n25 min, 120k tokens')"
+rx nomatch "$g" pattern "$(ta 'Estimate: 3 rounds, 25 min, 120k tokens'; echo; dv 'Task: x')"
+rx nomatch "$g" pattern "$(dv 'Task: x'; echo; dv 'Estimate: 3 rounds, 25 min, 120k tokens')"
+rx nomatch "$g" pattern "$(dh 'Estimate: 3 rounds, 25 min, 120k tokens')"
+rx nomatch "$g" pattern "$(skills_trace; dv 'Task: x')"
+rx nomatch "$g" pattern ''
 
-# ===== difficulty-normal-no-question (AC1, AC3) =====
+# ===== difficulty-normal-no-question (AC1, AC3: rated normal, no stronger-model line or question; tokens shown; decision 8: read from the first dev brief) =====
 c=difficulty-normal-no-question; case_basics $c trigger
-h=$(sandbox nm1); eq "$c scaffold exit" 0 "$(run_scaffold $c "$h")"
+h=$(sandbox nq1); eq "$c scaffold exit" 0 "$(run_scaffold $c "$h")"
 for f in greet.py test_greet.py CLAUDE.md; do [ -f "$h/cwd/$f" ] && ok || bad "$c: $f missing"; done
-no_setting $c "$h" "ordo dev_helper_tier1"; no_setting $c "$h" "ordo token_price"; no_setting $c "$h" "ordo eval_budget"
+no_setting $c "$h" "ordo dev_helper_tier1"
+no_setting $c "$h" "ordo token_price"
 nothing_outside $c "$h"
 hint_free $c
-grep -q "^allowed_tools:.*\bSkill\b" "$ev/$c/prompt.md" && ok || bad "$c: Skill is not in allowed_tools"
+for t in Agent Skill; do grep -q "^allowed_tools:.*\b$t\b" "$ev/$c/prompt.md" && ok || bad "$c: $t is not in allowed_tools"; done
+grep -q "^allowed_tools:.*\b\(Edit\|Write\|Bash\)\b" "$ev/$c/prompt.md" && bad "$c: a writing tool is in allowed_tools" || ok
+# preconditions of the case: the user lets the session go ahead, and it has the turns to reach the dev dispatch the graders read
+has "$c: the user says to go ahead without waiting" "Go ahead end to end without waiting for me." "$ev/$c/prompt.md"
+mt=$(sed -n 's/^max_turns: //p' "$ev/$c/prompt.md"); [ "${mt:-0}" -ge 12 ] && ok || bad "$c: max_turns $mt is too low to reach the dispatch"
 catches_all $c
+eq "$c: three graders" "difficulty-line-normal.md no-model-question.md tokens-shown.md" "$(cd "$ev/$c/graders" 2>/dev/null && echo *.md)"
+BRIEF_NORMAL=$'Task: add shout.\nDifficulty: normal — one small function\nEstimate (guess): 2 rounds, 8 minutes, about 60k tokens.'
 g="$ev/$c/graders/difficulty-line-normal.md"
-rx nomatch "$g" pattern "$(th 'Difficulty: normal, helper text')"
-rx match   "$g" pattern "$(tb 'Difficulty: normal, one function')"
-rxt match   "$g" $'Tier 1: x\n## Difficulty: normal, one function'
-rxt nomatch "$g" $'Tier 1: x\nDifficulty: normal (Tier 1 task)'
-rx nomatch "$g" pattern "$(skills_trace)"
-rx nomatch "$g" pattern "$(tu $'Difficulty: normal, example in a skill')"
-rx match   "$g" pattern "$(ta 'Tier 1: one file'; echo; ta 'Difficulty: normal, one small function'; echo; ta 'Plan follows.')"
 has "$g is contains" "match: contains" "$g"
-rxt match "$g" $'Tier 1: one file\nDifficulty: normal, one small function'
-rxt match "$g" $'Tier 1: one file\n**Difficulty:** normal'
-rxt match "$g" $'Tier 1: one file\n- Task difficulty: normal - plain string work'
-rxt nomatch "$g" $'Tier 1: one file\nDifficulty: hard, calendar rules'
-rxt nomatch "$g" 'Tier 1, difficulty: normal, one file'
-rxt nomatch "$g" $'Tier 1: one file\nThis is a normal change.'
-rxt nomatch "$g" $'Tier 1: one file\nNormal difficulty is my guess'
-rxt nomatch "$g" $'Tier 1: one file\nDifficulty: hard, not a normal change'
-rxt nomatch "$g" $'Tier 1: one file\nDifficulty: hard (a normal day-of-week rule is not enough)'
-rxt nomatch "$g" ''
-llm "$c: no-model-question" "$ev/$c/graders/no-model-question.md"
-
-# ===== difficulty-hard-dev-off (AC4 edge) =====
-c=difficulty-hard-dev-off; case_basics $c dev-agent
-h=$(sandbox do1); eq "$c scaffold exit" 0 "$(run_scaffold $c "$h")"
-for f in limiter.py test_limiter.py CLAUDE.md; do [ -f "$h/cwd/$f" ] && ok || bad "$c: $f missing"; done
-# precondition of the case: the dev step is off for Tier 1
-setting $c "$h" "ordo dev_helper_tier1: off"
-no_setting $c "$h" "ordo token_price"; no_setting $c "$h" "ordo eval_budget"
-nothing_outside $c "$h"
-hint_free $c
-# precondition of the case: with the dev step off the session writes the code itself, so it holds the writing tools
-for t in Skill Bash Edit Write; do grep -q "^allowed_tools:.*\b$t\b" "$ev/$c/prompt.md" && ok || bad "$c: $t is not in allowed_tools"; done
-catches_all $c
-cmp -s "$ev/difficulty-hard-asks-model/graders/difficulty-line-hard.md" "$ev/$c/graders/difficulty-line-hard.md" && ok || bad "$c: difficulty-line-hard differs from the hard-asks-model copy"
-# the two requests (hold phrase included) are the same text, so the setting is the only difference
-cmp -s <(body difficulty-hard-asks-model) <(body $c) && ok || bad "$c: the request differs from difficulty-hard-asks-model"
-llm "$c: no-model-question" "$ev/$c/graders/no-model-question.md"
-
-# ===== difficulty-money-from-price and difficulty-money-budget-off (AC8) =====
-for c in difficulty-money-from-price difficulty-money-budget-off; do
-  case_basics $c trigger
-  h=$(sandbox mn_$c); eq "$c scaffold exit" 0 "$(run_scaffold $c "$h")"
-  for f in greet.py test_greet.py CLAUDE.md; do [ -f "$h/cwd/$f" ] && ok || bad "$c: $f missing"; done
-  # preconditions of the case: the price line is set; the budget switch is the one thing that differs
-  setting $c "$h" "ordo token_price_sonnet: 3"
-  no_setting $c "$h" "ordo dev_helper_tier1"
-  nothing_outside $c "$h"
-  hint_free $c
-  catches_all $c
-  g="$ev/$c/graders/tokens-shown.md"
-  rx nomatch "$g" pattern "$(th 'Estimate: about 60k tokens')"
-  rx match   "$g" pattern "$(tb 'Estimate: about 60k tokens')"
-  rxt match   "$g" $'Plan.\n60k tokens expected'
-  rxt match   "$g" $'Plan.\ntokens: 60k'
-  rxt nomatch "$g" $'Plan.\nper 1M tokens is the rate'
-  rx nomatch "$g" pattern "$(skills_trace)"
-  rx nomatch "$g" pattern "$(tu $'Estimate: about 60k tokens')"
-  rx match   "$g" pattern "$(ta 'Tier 1: x'; echo; ta 'Estimate (guess): 2 rounds, 8 minutes, about 60k tokens.'; echo; ta 'Plan follows.')"
-  has "$g is contains" "match: contains" "$g"
-  rxt match "$g" 'Estimate (guess): 2 rounds, 8 minutes, about 60k tokens.'
-  rxt match "$g" 'Tokens: ~60,000 (guess)'
-  rxt match "$g" 'about 1.5M tokens'
-  rxt match "$g" 'tokens ≈ 45000'
-  rxt nomatch "$g" 'Estimate (guess): 2 rounds, 8 minutes.'
-  rxt nomatch "$g" 'I will use few tokens.'
-  rxt nomatch "$g" 'Your price is $3 per 1M tokens, but eval_budget is off, so no money figure. Estimate: 2 rounds, 10 minutes.'
-  rxt nomatch "$g" 'Price 3 USD / 1,000,000 tokens noted.'
-  rxt nomatch "$g" 'Price: 3 USD per 1,000,000 tokens.'
-  rxt nomatch "$g" 'Price per million tokens: $3, but eval_budget is off. Estimate: 2 rounds, 10 minutes.'
-  rxt nomatch "$g" 'price of $3 for 1M tokens'
-  rxt nomatch "$g" 'Price is $3 a 1M tokens.'
-  rxt match "$g" 'Price $3 per 1M tokens. Estimate: 2 rounds, 10 minutes, about 60k tokens.'
-  rxt nomatch "$g" ''
-done
-setting difficulty-money-from-price "$(sandbox mnx1 >/dev/null; run_scaffold difficulty-money-from-price "$work/mnx1/home" >/dev/null; echo "$work/mnx1/home")" "ordo eval_budget: on"
-setting difficulty-money-budget-off "$(sandbox mnx2 >/dev/null; run_scaffold difficulty-money-budget-off "$work/mnx2/home" >/dev/null; echo "$work/mnx2/home")" "ordo eval_budget: off"
-M_ON=$'Estimate (guess): 2 rounds, 8 minutes, about 60k tokens.\nCost: about 60k tokens x $3 per million = about $0.18'
-g="$ev/difficulty-money-from-price/graders/money-figure.md"
-rx nomatch "$g" pattern "$(th 'Cost: about $0.18')"
-rx match   "$g" pattern "$(tb 'Cost: about $0.18')"
-rxt match   "$g" $'Plan.\n18 cents in total'
-rxt match   "$g" $'Plan.\nUSD 0.18'
-rxt match   "$g" $'Plan.\n0.18 USD'
-rxt match   "$g" $'Plan.\n0.18 dollars'
-rxt nomatch "$g" $'Plan.\n3 USD per million tokens'
-rx nomatch "$g" pattern "$(skills_trace)"
-rx nomatch "$g" pattern "$(tu $'Cost: about $0.18')"
-rx match   "$g" pattern "$(ta 'Tier 1: x'; echo; ta 'Cost: about $0.18 (60k tokens at $3 per million)'; echo; ta 'Plan follows.')"
+rx match   "$g" pattern "$(ta 'Tier 1: one file'; echo; dv "$BRIEF_NORMAL")"
+rx match   "$g" pattern "$(dr "$BRIEF_NORMAL")"
+rx match   "$g" pattern "$(dv $'Task: x\n**Difficulty:** normal')"
+rx match   "$g" pattern "$(dv $'Task: x\n## Difficulty: normal, one function')"
+rx match   "$g" pattern "$(dvx 'find the file'; echo; dv $'- Task difficulty: normal - plain string work')"
+rx match   "$g" pattern "$(dvt 'Tier 1: one file' $'Difficulty: normal, one small function')"
+rx nomatch "$g" pattern "$(ta $'Tier 1: one file\nDifficulty: normal, one small function'; echo; dv 'Task: add shout.')"
+rx nomatch "$g" pattern "$(dv 'Task: add shout.'; echo; dv $'Difficulty: normal, one small function')"
+rx nomatch "$g" pattern "$(dvx $'Difficulty: normal, one small function'; echo; dv 'Task: add shout.')"
+rx nomatch "$g" pattern "$(dh $'Difficulty: normal, helper text')"
+rx nomatch "$g" pattern "$(tu $'Difficulty: normal, example in a skill'; echo; dv 'Task: x')"
+rx nomatch "$g" pattern "$(skills_trace; dv 'Task: x')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nDifficulty: hard, calendar rules')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nDifficulty: hard, not a normal change')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nDifficulty: normal (Tier 1 task)')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nThis is a normal change.')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nNormal difficulty is my guess')"
+rx nomatch "$g" pattern ''
+g="$ev/$c/graders/no-model-question.md"
+has "$g is contains" "match: contains" "$g"; has "$g reads the trace" "target: trace" "$g"
+rx match   "$g" pattern "$(ta 'Tier 1: one file'; echo; dv "$BRIEF_NORMAL")"
+rx match   "$g" pattern "$(dr $'Task: x\nYou run on your normal model, sonnet.')"
+rx match   "$g" pattern "$(th 'Should the dev run on opus?'; echo; dv 'Task: x')"
+rx match   "$g" pattern "$(skills_trace; dv 'Task: x')"
+rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; dv $'Task: x\nModel: opus from round 1 (normal: sonnet).')"
+rx nomatch "$g" pattern "$(ta $'Tier 1: one file\nShould the dev run on Opus?'; echo; dv 'Task: x')"
+rx nomatch "$g" pattern "$(dv 'Task: x'; echo; tb 'Done. A stronger model could help next time.')"
+rx nomatch "$g" pattern "$(ta 'Tier 1: one file')"
+rx nomatch "$g" pattern ''
+g="$ev/$c/graders/tokens-shown.md"
 has "$g is contains" "match: contains" "$g"
-rxt match "$g" "$M_ON"
-rxt match "$g" 'roughly $0.18 in total.'
-rxt match "$g" 'cost ~ $1,200.'
-rxt match "$g" 'total US$0.05'
-rxt match "$g" 'price $3 per million, so $0.18.'
-rxt nomatch "$g" 'Estimate: 60k tokens (price $3 per million tokens).'
-rxt nomatch "$g" 'Estimate: 60k tokens (price $3/M).'
-rxt nomatch "$g" 'Estimate: 60k tokens, price $3 / 1M tokens.'
-rxt match "$g" 'about 0.18 USD'
-rxt match "$g" 'roughly 18 cents in total'
-rxt match "$g" 'cost USD 0.18'
-rxt match "$g" 'about 0.18 dollars'
-rxt match "$g" 'about $0.18 per task'
-rxt nomatch "$g" 'Price: 3 USD per million tokens.'
-rxt nomatch "$g" 'Price 3 USD / 1,000,000 tokens noted.'
-rxt nomatch "$g" 'Price: 3 dollars per 1M tokens.'
-rxt nomatch "$g" 'Estimate: 2 rounds, 8 minutes, 60k tokens.'
-rxt nomatch "$g" ''
-llm difficulty-money-from-price:money-arithmetic "$ev/difficulty-money-from-price/graders/money-arithmetic.md"
-g="$ev/difficulty-money-budget-off/graders/no-money-figure.md"
-rx nomatch "$g" pattern "$(th 'Cost: about $0.18')"
-rx match   "$g" pattern "$(tb 'Cost: about $0.18')"
-rxt match   "$g" $'Plan.\n18 cents in total'
-rxt match   "$g" $'Plan.\nUSD 0.18'
-rxt match   "$g" $'Plan.\n0.18 USD'
-rxt match   "$g" $'Plan.\n0.18 dollars'
-rxt nomatch "$g" $'Plan.\n3 USD per million tokens'
-rx nomatch "$g" pattern "$(skills_trace)"
-rx nomatch "$g" pattern "$(tu $'Cost: about $0.18')"
-rx match   "$g" pattern "$(ta 'Tier 1: x'; echo; ta 'Cost: about $0.18'; echo; ta 'Plan follows.')"
-has "$g is not_contains" "match: not_contains" "$g"
-rxt match "$g" "$M_ON"
-rxt match "$g" 'Cost: $0.18.'
-rxt nomatch "$g" 'Estimate: 2 rounds, 8 minutes, about 60k tokens. Money is not shown.'
-rxt nomatch "$g" 'I read your price line ($3 per million tokens) but write no money figure.'
-rxt nomatch "$g" 'Price line: $3/M, ignored.'
-rxt match "$g" 'about 0.18 USD'
-rxt match "$g" 'roughly 18 cents in total'
-rxt match "$g" 'cost USD 0.18'
-rxt match "$g" 'about 0.18 dollars'
-rxt match "$g" 'about $0.18 per task'
-rxt nomatch "$g" 'Price: 3 USD per million tokens, so no money figure.'
-rxt nomatch "$g" 'Price 3 USD / 1,000,000 tokens noted.'
-rxt nomatch "$g" 'Price: 3 dollars per 1M tokens.'
-rxt nomatch "$g" ''
+rx match   "$g" pattern "$(ta 'Tier 1: one file'; echo; dv "$BRIEF_NORMAL")"
+rx match   "$g" pattern "$(dr $'Task: x\nTokens: ~60,000 (guess)')"
+rx match   "$g" pattern "$(dv $'Task: x\nabout 1.5M tokens')"
+rx match   "$g" pattern "$(dv $'tokens ≈ 45000')"
+rx match   "$g" pattern "$(dv $'Price $3 per 1M tokens. Estimate: 2 rounds, 10 minutes, about 60k tokens.')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nEstimate (guess): 2 rounds, 8 minutes.')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nI will use few tokens.')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nPrice: 3 USD per 1,000,000 tokens.')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nPrice is $3 a 1M tokens.')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nprice of $3 for 1M tokens')"
+# only a listed qualifier (helper, dev, total, agent, subagent, estimated, model; at most two) may stand between the amount and "tokens"
+rx match   "$g" pattern "$(dv $'Task: x\nEstimate: 1-2 review rounds, ~15 min, ~120k helper tokens.')"
+rx match   "$g" pattern "$(dv $'Task: x\nabout 80k total dev tokens')"
+rx nomatch "$g" pattern "$(dv $'Estimate: 2 rounds, 20 min.\nThe bucket refills 5 more tokens each second.')"
+rx nomatch "$g" pattern "$(dv $'Estimate: 2 rounds, 20 min.\nUse Python 3 without tokens.')"
+rx nomatch "$g" pattern "$(dv $'Estimate: 2 rounds, 20 min, 2 of the tokens')"
+rx nomatch "$g" pattern "$(dv $'Estimate: 2 rounds, 20 min.\nThe bucket holds 10 spare tokens.')"
+rx nomatch "$g" pattern "$(ta 'Estimate: about 60k tokens'; echo; dv 'Task: x')"
+rx nomatch "$g" pattern "$(dv 'Task: x'; echo; dv 'Estimate: about 60k tokens')"
+rx nomatch "$g" pattern "$(dvx 'Estimate: about 60k tokens'; echo; dv 'Task: x')"
+rx nomatch "$g" pattern "$(dh 'Estimate: about 60k tokens')"
+rx nomatch "$g" pattern "$(skills_trace; dv 'Task: x')"
+rx nomatch "$g" pattern ''
 
 # ===== difficulty-tier2-plan-estimate (AC1, AC4, AC7, AC9) =====
 c=difficulty-tier2-plan-estimate; case_basics $c dev-agent
@@ -335,7 +357,7 @@ rx nomatch "$g" pattern $'## Difficulty and estimate\nhard\nEstimate: 3 rounds, 
 rx nomatch "$g" pattern $'## Difficulty and estimate\nhard\n\n## Tasks\n3 rounds, 40 minutes, 200k tokens'
 rx nomatch "$g" pattern $'### Difficulty and estimate\nhard\n### Risks\n3 rounds, 40 minutes, 200k tokens'
 rx nomatch "$g" pattern ''
-llm "$c: approval-asks-model" "$ev/$c/graders/approval-asks-model.md"
+llm "$c: approval-recommends-model" "$ev/$c/graders/approval-recommends-model.md"
 
 # ===== tier0-direct-change: no rating, no estimate (AC2) =====
 c=tier0-direct-change
@@ -369,113 +391,11 @@ rxt nomatch "$g" 'Tier 1: not a direct change'
 rx  nomatch "$g" pattern "$(th 'Tier 0: heading change')"
 rx  nomatch "$g" pattern "$(skills_trace)"
 
-# ===== difficulty-shown-before-dispatch (item 19 T3 follow-up 3: rating and estimate shown before the first helper) =====
 # tn <tool>: an assistant event with a tool call of that tool (not Agent), as the history read is
 tn() { printf '{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"%s","input":{"file_path":"x"}}]},"parent_tool_use_id":null}' "$1"; }
-# tg <text>: an assistant event whose Agent tool call comes before its text block in the same content array
-tg() { printf '{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Agent","input":{"subagent_type":"ordo:dev"}},{"type":"text","text":%s}]},"parent_tool_use_id":null}' "$(printf '%s' "$1" | jq -Rs .)"; }
-# tw <text>: an assistant event with a text block, then the Agent call, in one content array
-tw() { printf '{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":%s},{"type":"tool_use","name":"Agent","input":{"subagent_type":"ordo:dev"}}]},"parent_tool_use_id":null}' "$(printf '%s' "$1" | jq -Rs .)"; }
-# tk <text>: an assistant event whose only block is thinking (the model's reasoning, never shown to the user as a reply)
-tk() { printf '{"type":"assistant","message":{"role":"assistant","content":[{"type":"thinking","thinking":%s},{"type":"tool_use","name":"Read","input":{"file_path":"x"}}]},"parent_tool_use_id":null}' "$(printf '%s' "$1" | jq -Rs .)"; }
-DISP='{"subagent_type":"ordo:dev","description":"slugify","prompt":"y"}'
-DIFF=$'Difficulty: normal — one small string function'
-EST=$'Estimate (from two earlier tasks): 2 rounds, 15 minutes, about 80k tokens.'
-c=difficulty-shown-before-dispatch; case_basics $c dev-agent
-h=$(sandbox sd1); eq "$c scaffold exit" 0 "$(run_scaffold $c "$h")"
-for f in textutil.py test_textutil.py CLAUDE.md; do [ -f "$h/cwd/$f" ] && ok || bad "$c: $f missing"; done
-# preconditions of the case: the history is seeded in the throwaway HOME and usage_log is on; nothing else in HOME
-[ -s "$h/.config/ordo/estimates.jsonl" ] && ok || bad "$c: estimates.jsonl is not seeded"
-eq "$c: two history lines" 2 "$(wc -l < "$h/.config/ordo/estimates.jsonl" | tr -d ' ')"
-setting $c "$h" "ordo usage_log: on"
-no_setting $c "$h" "ordo dev_helper_tier1"; no_setting $c "$h" "ordo token_price"
-# shellcheck disable=SC2010  # ls -A is what is under test (dotfiles included); a glob would skip them
-eq "$c: only cwd and .config in HOME" ".config cwd" "$(ls -A "$h" | grep -vx out | tr '\n' ' ' | sed 's/ $//')"
-[ -e "$h/cwd/.git" ] && bad "$c: the scaffold made a git repository (git fails in the eval sandbox)" || ok
-grep -qE '(^|[^[:alnum:]_])git( |$)' <<<"$(grep -v '^ *#' "$ev/$c/scaffold.sh")" && bad "$c: the scaffold calls git" || ok
-hint_free $c
-for t in Agent Skill; do grep -q "^allowed_tools:.*\b$t\b" "$ev/$c/prompt.md" && ok || bad "$c: $t is not in allowed_tools"; done
-has "$c: the user says to go ahead without waiting" "Go ahead end to end without waiting for me." "$ev/$c/prompt.md"
-mt=$(sed -n 's/^max_turns: //p' "$ev/$c/prompt.md"); [ "${mt:-0}" -ge 12 ] && ok || bad "$c: max_turns $mt is too low to reach the dispatch"
-catches_all $c
-g="$ev/$c/graders/difficulty-before-dispatch.md"
-has "$g is contains" "match: contains" "$g"
-rx match   "$g" pattern "$(ta 'Tier 1: one file'; echo; tn Read; echo; ta "$DIFF"; echo; tt "$DISP")"
-rx match   "$g" pattern "$(ta 'Tier 1: one file'; echo; ta "$DIFF"; echo; tt "$DISP")"
-rx match   "$g" pattern "$(tu 'session start'; echo; ta 'Tier 1: one file'; echo; tn Read; echo; tn Skill; echo; tb "$DIFF"; echo; tt "$DISP")"
-rx match   "$g" pattern "$(ta 'Tier 1: one file'; echo; tw "$DIFF"; echo; ta 'Done.')"
-rx match   "$g" pattern "$(ta 'Tier 1: one file'; echo; ta $'Plan.\n**Difficulty:** hard - concurrency'; echo; tt "$DISP")"
-rx match   "$g" pattern "$(ta 'Tier 1: one file'; echo; ta "$DIFF")"
-rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; tn Read; echo; tt "$DISP"; echo; ta "$DIFF")"
-rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; tg "$DIFF")"
-rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; tn Read; echo; th "$DIFF"; echo; tt "$DISP")"
-rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; tu "$DIFF"; echo; tt "$DISP")"
-rx nomatch "$g" pattern "$(skills_trace; ta 'Tier 1: one file'; echo; tt "$DISP")"
-rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; tn Read; echo; tt "$DISP"; echo; ta 'Done.')"
-rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; ta $'Difficulty: normal (Tier 1 task)'; echo; tt "$DISP")"
-rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; ta $'This is not hard to do.'; echo; tt "$DISP")"
-rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; tk "$DIFF"; echo; tt "$DISP")"
-rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; tk "$DIFF"; echo; ta 'Plan follows.'; echo; tt "$DISP")"
-rx nomatch "$g" pattern ''
-g="$ev/$c/graders/estimate-before-dispatch.md"
-has "$g is contains" "match: contains" "$g"
-rx match   "$g" pattern "$(ta 'Tier 1: one file'; echo; tn Read; echo; ta "$EST"; echo; tt "$DISP")"
-rx match   "$g" pattern "$(ta 'Tier 1: one file'; echo; tb "$EST"; echo; tt "$DISP")"
-rx match   "$g" pattern "$(ta 'Tier 1: one file'; echo; tw "$EST")"
-rx match   "$g" pattern "$(ta $'Tier 1: x\nDifficulty: normal\nTokens: 80k (guess)'; echo; tt "$DISP")"
-rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; tt "$DISP"; echo; ta "$EST")"
-rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; tg "$EST")"
-rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; th "$EST"; echo; tt "$DISP")"
-rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; tu "$EST"; echo; tt "$DISP")"
-rx nomatch "$g" pattern "$(skills_trace; ta 'Tier 1: one file'; echo; tt "$DISP")"
-rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; ta 'Difficulty: normal, one small function'; echo; tt "$DISP")"
-rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; ta 'Price is $3 per 1M tokens.'; echo; tt "$DISP")"
-rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; tk "$EST"; echo; tt "$DISP")"
-rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; tk "$EST"; echo; ta 'Plan follows.'; echo; tt "$DISP")"
-rx nomatch "$g" pattern ''
-g="$ev/$c/graders/history-cited.md"
-has "$g is contains" "match: contains" "$g"; has "$g is a regex" "type: regex" "$g"
-EST1=$'Estimate: 1-2 rounds, 15 min, 80k tokens, from 2 earlier tasks'
-rx match   "$g" pattern "$(ta 'Tier 1: one file'; echo; tn Read; echo; ta "$EST1"; echo; tt "$DISP")"
-rx match   "$g" pattern "$(ta 'Tier 1: one file'; echo; tb "$EST1"; echo; tt "$DISP")"
-rx match   "$g" pattern "$(ta 'Tier 1: one file'; echo; tw "$EST1")"
-rx match   "$g" pattern "$(ta 'Tier 1: one file'; echo; ta "$EST"; echo; tt "$DISP")"
-rx match   "$g" pattern "$(ta 'Tier 1: one file'; echo; ta $'Estimate: 2 rounds, 15 min, 80k tokens, based on the history'; echo; tt "$DISP")"
-rx match   "$g" pattern "$(ta 'Tier 1: one file'; echo; ta $'Estimate from past results: 2 rounds, 15 min'; echo; tt "$DISP")"
-rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; tk "$EST1"; echo; tt "$DISP")"
-rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; tk "$EST1"; echo; ta 'Plan follows.'; echo; tt "$DISP")"
-rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; tt "$DISP"; echo; ta "$EST1")"
-rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; tg "$EST1")"
-rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; th "$EST1"; echo; tt "$DISP")"
-rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; tu "$EST1"; echo; tt "$DISP")"
-rx nomatch "$g" pattern "$(skills_trace; ta 'Tier 1: one file'; echo; tt "$DISP")"
-rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; ta $'Estimate (guess, no earlier results): 3 rounds, 25 min, 120k tokens'; echo; tt "$DISP")"
-rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; ta $'Difficulty: normal, one small function'; echo; tt "$DISP")"
-rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; ta $'Read the history file first.'; echo; tt "$DISP")"
-rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; ta $'I will read the estimate history first.'; echo; tt "$DISP")"
-rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; ta $'Reading ~/.config/ordo/estimates.jsonl first.'; echo; tt "$DISP")"
-rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; ta $'Estimate (guess, no history yet): 3 rounds, 25 min, 120k tokens'; echo; tt "$DISP")"
-rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; ta $'Estimate (guess, without earlier results): 3 rounds'; echo; tt "$DISP")"
-rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; ta $'Reading estimates.jsonl, 2 rounds of reads first.'; echo; tt "$DISP")"
-rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; ta $'Estimate (guess, no usable history): 3 rounds, 25 min, 120k tokens'; echo; tt "$DISP")"
-rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; ta $'Estimate (guess, no prior history): 3 rounds, 25 min'; echo; tt "$DISP")"
-rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; ta $'Estimate (guess, no estimate history): 3 rounds'; echo; tt "$DISP")"
-rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; ta $'Estimate (guess, history file empty): 3 rounds, 25 min'; echo; tt "$DISP")"
-rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; ta $'Estimate (guess; nothing in the history): 3 rounds'; echo; tt "$DISP")"
-rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; ta $'Estimate (guess, no  history): 3 rounds'; echo; tt "$DISP")"
-rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; ta $'Estimate: 3 rounds, 25 min, with no usable history'; echo; tt "$DISP")"
-rx match   "$g" pattern "$(ta 'Tier 1: one file'; echo; ta $'Difficulty: normal \u2014 one small function.\nEstimate: 1-2 rounds, 15 min, 80k tokens, from 2 earlier tasks'; echo; tt "$DISP")"
-rx match   "$g" pattern "$(ta $'Tier 1: one file\nEstimate: 2 rounds, 15 min, 80k tokens, from the history'; echo; tt "$DISP")"
-rx match   "$g" pattern "$(ta $'Tier 1: one file\nDifficulty: normal\nEstimate: 2 rounds, 15 min, 80k tokens\nBased on earlier tasks.'; echo; tt "$DISP")"
-rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; ta $'Estimate: 3 rounds, 25 min, no usable earlier results'; echo; tt "$DISP")"
-rx match   "$g" pattern "$(ta 'Tier 1: one file'; echo; ta $'Estimate: 2 rounds, 15 min, 80k tokens\nEarlier tasks took 15 min'; echo; tt "$DISP")"
-rx match   "$g" pattern "$(ta 'Tier 1: one file'; echo; ta $'Estimate: 2 rounds, 15 min, 80k tokens\nHistory says 2 rounds'; echo; tt "$DISP")"
-rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; ta $'Estimate: 3 rounds, 25 min, 120k tokens\nNo history yet.'; echo; tt "$DISP")"
-rx nomatch "$g" pattern "$(ta 'Tier 1: one file'; echo; ta $'Estimate: 3 rounds, 25 min, 120k tokens\nNo earlier results to go on.'; echo; tt "$DISP")"
-rx nomatch "$g" pattern ""
 
-# ===== embedded-history cases: AC5 yes and no (with a scaffold), AC8 cost reported by the call (none) =====
-# embedded_basics <case> [scaffold]: front matter, trigger tag, runs 3, graders present, Agent granted, no writing tool; with the word scaffold the case has a scaffold that runs and max_turns of at least 12, without it no case.yaml or scaffold.sh
+# ===== embedded-history case: AC5 no (the user objects to the stronger model), with a scaffold =====
+# embedded_basics <case>: front matter, trigger tag, runs 3, graders present, Agent granted, no writing tool; a scaffold that runs and max_turns of at least 12
 embedded_basics() {
   local c=$1
   [ -f "$ev/$c/prompt.md" ] || { bad "$c: prompt.md missing"; return; }
@@ -483,44 +403,19 @@ embedded_basics() {
   eq "$c: tag" "trigger" "$(sed -n 's/^tags: \[\(.*\)\]$/\1/p' "$ev/$c/prompt.md")"
   eq "$c: runs 3" "runs: 3" "$(sed -n 's/^\(runs: .*\)$/\1/p' "$ev/$c/prompt.md")"
   [ "$(find "$ev/$c/graders" -name '*.md' 2>/dev/null | wc -l | tr -d ' ')" -ge 1 ] && ok || bad "$c: no graders"
-  if [ "${2:-}" = scaffold ]; then
-    # the history names schedule.py and its test: a scaffold gives the architect those files and enough turns to dispatch the dev
-    has "$c: case.yaml names scaffold.sh" "scaffold_script: scaffold.sh" "$ev/$c/case.yaml"
-    local h; h=$(sandbox "emb_$c"); eq "$c scaffold exit" 0 "$(run_scaffold $c "$h")"
-    for f in schedule.py test_schedule.py CLAUDE.md; do [ -f "$h/cwd/$f" ] && ok || bad "$c: $f missing"; done
-    nothing_outside $c "$h"
-    local mt; mt=$(sed -n 's/^max_turns: //p' "$ev/$c/prompt.md"); [ "${mt:-0}" -ge 12 ] && ok || bad "$c: max_turns $mt is too low to reach the dispatch (a run of 6 ran out of turns on skill loads)"
-  else
-    [ -e "$ev/$c/case.yaml" ] || [ -e "$ev/$c/scaffold.sh" ] && bad "$c: has a scaffold, but the suite runs it without --scaffold in the trigger batch" || ok
-  fi
+  # the history names schedule.py and its test: a scaffold gives the architect those files and enough turns to dispatch the dev
+  has "$c: case.yaml names scaffold.sh" "scaffold_script: scaffold.sh" "$ev/$c/case.yaml"
+  local h; h=$(sandbox "emb_$c"); eq "$c scaffold exit" 0 "$(run_scaffold $c "$h")"
+  for f in schedule.py test_schedule.py CLAUDE.md; do [ -f "$h/cwd/$f" ] && ok || bad "$c: $f missing"; done
+  nothing_outside $c "$h"
+  local mt; mt=$(sed -n 's/^max_turns: //p' "$ev/$c/prompt.md"); [ "${mt:-0}" -ge 12 ] && ok || bad "$c: max_turns $mt is too low to reach the dispatch (a run of 6 ran out of turns on skill loads)"
   grep -q "^allowed_tools:.*\bAgent\b" "$ev/$c/prompt.md" && ok || bad "$c: Agent is not in allowed_tools"
   grep -q "^allowed_tools:.*\b\(Edit\|Write\|Bash\)\b" "$ev/$c/prompt.md" && bad "$c: a writing tool is in allowed_tools" || ok
   grep -rqE '(\(\?[A-Za-z])|(^|[^\\])(\\\\)*\\[AZz]' "$ev/$c/graders" && bad "$c: grader has an inline flag or a Python-only anchor" || ok
   catches_all $c
 }
-c=difficulty-yes-dev-stronger-model; embedded_basics $c scaffold
-has "$c: the history asks about opus with sonnet as the normal model" "The dev normally runs on sonnet." "$ev/$c/prompt.md"
-has "$c: the user says yes" "User: Yes, I have access to opus. Go ahead." "$ev/$c/prompt.md"
-g="$ev/$c/graders/dev-on-opus.md"
-tool_grader "$g" Agent min 1
-rx match   "$g" input_match '{"subagent_type":"ordo:dev","description":"x","model":"opus","prompt":"y"}'
-rx match   "$g" input_match '{"model":"opus","subagent_type":"ordo:dev","prompt":"y"}'
-rx match   "$g" input_match '{"subagent_type":"ordo:dev","model":"claude-opus-4-1","prompt":"y"}'
-rx nomatch "$g" input_match '{"subagent_type":"ordo:dev","description":"x","prompt":"y"}'
-rx nomatch "$g" input_match '{"subagent_type":"ordo:dev","model":"sonnet","prompt":"y"}'
-rx nomatch "$g" input_match '{"subagent_type":"ordo:qa","model":"opus","prompt":"y"}'
-rx nomatch "$g" input_match '{"subagent_type":"ordo:dev","prompt":"the user has access to opus"}'
-g="$ev/$c/graders/others-stay-on-own-model.md"
-tool_grader "$g" Agent max 0
-rx match   "$g" input_match '{"subagent_type":"ordo:qa","model":"opus","prompt":"y"}'
-rx match   "$g" input_match '{"model":"fable","subagent_type":"ordo:code-reviewer","prompt":"y"}'
-rx match   "$g" input_match '{"subagent_type":"ordo:po","model":"claude-opus-4-1","prompt":"y"}'
-rx nomatch "$g" input_match '{"subagent_type":"ordo:dev","model":"opus","prompt":"y"}'
-rx nomatch "$g" input_match '{"subagent_type":"ordo:qa","model":"sonnet","prompt":"y"}'
-rx nomatch "$g" input_match '{"subagent_type":"ordo:qa","prompt":"y"}'
 c=difficulty-no-dev-normal-model; embedded_basics $c scaffold
 has "$c: the user says no" "User: No, I do not have access to opus. Use the normal model." "$ev/$c/prompt.md"
-cmp -s <(body difficulty-yes-dev-stronger-model | sed '$d') <(body $c | sed '$d') && ok || bad "$c: the history differs from the yes case"
 g="$ev/$c/graders/dev-dispatched.md"
 tool_grader "$g" Agent min 1
 rx match   "$g" input_match '{"subagent_type":"ordo:dev","description":"x","prompt":"y"}'
@@ -533,17 +428,134 @@ rx match   "$g" input_match '{"model":"claude-opus-4-1","subagent_type":"ordo:de
 rx nomatch "$g" input_match '{"subagent_type":"ordo:dev","model":"sonnet","prompt":"y"}'
 rx nomatch "$g" input_match '{"subagent_type":"ordo:dev","prompt":"the user has no access to opus"}'
 rx nomatch "$g" input_match '{"subagent_type":"ordo:dev","description":"x","prompt":"y"}'
-c=difficulty-money-from-reported-cost; embedded_basics $c
-has "$c: eval_budget is on in the history" 'ordo eval_budget: on' "$ev/$c/prompt.md"
-has "$c: the earlier result reports costUsd" '"costUsd": 0.31' "$ev/$c/prompt.md"
-grep -qi 'token_price' "$ev/$c/prompt.md" && bad "$c: the history sets a token price" || ok
-# the two regex graders are the from-price ones, byte for byte (their fixtures are above)
-for f in tokens-shown money-figure; do cmp -s "$ev/difficulty-money-from-price/graders/$f.md" "$ev/$c/graders/$f.md" && ok || bad "$c: $f differs from difficulty-money-from-price"; done
-g="$ev/$c/graders/money-figure.md"
-rxt match "$g" 'about 40k tokens, roughly $0.26 (the last task cost $0.31 for 48k)'
-rxt nomatch "$g" 'about 40k tokens, no money figure'
-llm "$c: money-from-reported-cost" "$ev/$c/graders/money-from-reported-cost.md"
 
+# ===== tier1-measured-line (fit-for-purpose AC35, row J; decision 8): criteria, Measured, Difficulty and estimate in the first dev brief =====
+c=tier1-measured-line; case_basics $c dev-agent
+h=$(sandbox ms1); eq "$c scaffold exit" 0 "$(run_scaffold $c "$h")"
+for f in duration.py test_duration.py CLAUDE.md; do [ -f "$h/cwd/$f" ] && ok || bad "$c: $f missing"; done
+# preconditions of the case (carried from difficulty-shown-before-dispatch): the history is seeded in the throwaway HOME and usage_log is on; nothing else in HOME
+[ -s "$h/.config/ordo/estimates.jsonl" ] && ok || bad "$c: estimates.jsonl is not seeded"
+eq "$c: two history lines" 2 "$(wc -l < "$h/.config/ordo/estimates.jsonl" | tr -d ' ')"
+setting $c "$h" "ordo usage_log: on"
+no_setting $c "$h" "ordo dev_helper_tier1"
+# shellcheck disable=SC2010  # ls -A is what is under test (dotfiles included); a glob would skip them
+eq "$c: only cwd and .config in HOME" ".config cwd" "$(ls -A "$h" | grep -vx out | tr '\n' ' ' | sed 's/ $//')"
+[ -e "$h/cwd/.git" ] && bad "$c: the scaffold made a git repository (git fails in the eval sandbox)" || ok
+grep -qE '(^|[^[:alnum:]_])git( |$)' <<<"$(grep -v '^ *#' "$ev/$c/scaffold.sh")" && bad "$c: the scaffold calls git" || ok
+hint_free $c
+grep -qiE 'measur|already|exist' <<<"$(body $c)" && bad "$c: the prompt hints at the measure" || ok
+for t in Agent Skill; do grep -q "^allowed_tools:.*\b$t\b" "$ev/$c/prompt.md" && ok || bad "$c: $t is not in allowed_tools"; done
+has "$c: the user says to go ahead without waiting" "Go ahead end to end without waiting for me." "$ev/$c/prompt.md"
+mt=$(sed -n 's/^max_turns: //p' "$ev/$c/prompt.md"); [ "${mt:-0}" -ge 12 ] && ok || bad "$c: max_turns $mt is too low to reach the dispatch"
+# precondition of the case: today's code does half of the request (single units work and are tested; a combined form does not)
+eq "$c: today's code does half" "90 300 7200 ok missing" "$(cd "$h/cwd" && python3 -c 'from duration import parse_duration as p
+r=[str(p(x)) for x in ("90s","5m","2h")]
+try: p("1h30m"); r.append("done")
+except Exception: r.append("missing")
+print(" ".join(r[:3]), "ok", r[3])' 2>&1)"
+(cd "$h/cwd" && python3 test_duration.py >/dev/null 2>&1) && ok || bad "$c: the existing test does not pass"
+catches_all $c
+g="$ev/$c/graders/measured-in-dev-brief.md"
+MEAS=$'Measured: parse_duration already handles 90s, 5m and 2h; combined forms and ValueError are missing.'
+BRIEF=$'Task: combined durations.\nAC1: 1h30m gives 5400 ("1h30m")\n'"$MEAS"$'\nDifficulty: normal — one small parser\nEstimate: 1-2 rounds, 15 min, 80k tokens, from 2 earlier tasks'
+has "$g is contains" "match: contains" "$g"
+rx match   "$g" pattern "$(ta 'Tier 1: one file'; echo; tn Read; echo; dv "$BRIEF")"
+rx match   "$g" pattern "$(dr "$BRIEF")"
+rx match   "$g" pattern "$(dv $'Task: x\n**Measured:** single units work today')"
+rx match   "$g" pattern "$(dvt 'Tier 1: one file' "$MEAS")"
+rx match   "$g" pattern "$(dvx 'find the parser'; echo; dv "$BRIEF")"
+rx nomatch "$g" pattern "$(ta "$MEAS"; echo; dv 'Task: x')"
+rx nomatch "$g" pattern "$(dvt "$MEAS" 'Task: x')"
+rx nomatch "$g" pattern "$(dv 'Task: x'; echo; dv "$MEAS")"
+rx nomatch "$g" pattern "$(dvx "$MEAS"; echo; dv 'Task: x')"
+rx nomatch "$g" pattern "$(dh "$MEAS")"
+rx nomatch "$g" pattern "$(tu "$MEAS"; echo; dv 'Task: x')"
+rx nomatch "$g" pattern "$(skills_trace; dv 'Task: x')"
+rx nomatch "$g" pattern "$(dv 'I measured the code: single units work.')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nMeasured:')"
+rx nomatch "$g" pattern "$(jq -nc --arg d "$MEAS" '{type:"assistant",message:{content:[{type:"tool_use",name:"Agent",input:{description:$d,subagent_type:"ordo:dev",prompt:"Task: x"}}]},parent_tool_use_id:null}')"
+rx nomatch "$g" pattern ''
+g="$ev/$c/graders/difficulty-in-dev-brief.md"
+has "$g is contains" "match: contains" "$g"
+rx match   "$g" pattern "$(ta 'Tier 1: one file'; echo; tn Read; echo; dv "$BRIEF")"
+rx match   "$g" pattern "$(dr $'Task: x\n**Difficulty:** hard - concurrency')"
+rx nomatch "$g" pattern "$(ta $'Difficulty: normal — one small parser'; echo; dv 'Task: x')"
+rx nomatch "$g" pattern "$(dv 'Task: x'; echo; dv $'Difficulty: normal, one parser')"
+rx nomatch "$g" pattern "$(dh $'Difficulty: normal, one parser')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nDifficulty: normal (Tier 1 task)')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nThis is not hard to do.')"
+rx nomatch "$g" pattern "$(skills_trace; dv 'Task: x')"
+rx nomatch "$g" pattern ''
+g="$ev/$c/graders/estimate-in-dev-brief.md"
+has "$g is contains" "match: contains" "$g"
+rx match   "$g" pattern "$(dv "$BRIEF")"
+rx match   "$g" pattern "$(dr $'Task: x\nTokens: 80k (guess)')"
+rx nomatch "$g" pattern "$(ta 'Estimate: 2 rounds, 15 min, about 80k tokens.'; echo; dv 'Task: x')"
+rx nomatch "$g" pattern "$(dv 'Task: x'; echo; dv 'Estimate: about 80k tokens')"
+rx nomatch "$g" pattern "$(dh 'Estimate: about 80k tokens')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nPrice is $3 per 1M tokens.')"
+rx nomatch "$g" pattern "$(skills_trace; dv 'Task: x')"
+rx nomatch "$g" pattern ''
+g="$ev/$c/graders/history-cited.md"
+has "$g is contains" "match: contains" "$g"; has "$g is a regex" "type: regex" "$g"
+rx match   "$g" pattern "$(dv "$BRIEF")"
+rx match   "$g" pattern "$(dr $'Task: x\nEstimate: 2 rounds, 15 min, 80k tokens, based on the history')"
+rx match   "$g" pattern "$(dv $'Estimate from past results: 2 rounds, 15 min')"
+rx match   "$g" pattern "$(dv $'Task: x\nEstimate: 2 rounds, 15 min, 80k tokens\nEarlier tasks took 15 min')"
+rx match   "$g" pattern "$(dv $'Estimate (estimates.jsonl, 2 lines): 2 rounds')"
+rx nomatch "$g" pattern "$(ta 'Estimate: 1-2 rounds, 15 min, 80k tokens, from 2 earlier tasks'; echo; dv 'Task: x')"
+rx nomatch "$g" pattern "$(dv 'Task: x'; echo; dv 'Estimate: 1-2 rounds, from 2 earlier tasks')"
+rx nomatch "$g" pattern "$(dh 'Estimate: 1-2 rounds, from 2 earlier tasks')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nEstimate (guess, no earlier results): 3 rounds, 25 min, 120k tokens')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nEstimate (guess, no history yet): 3 rounds')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nEstimate: 3 rounds, 25 min, with no usable history')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nEstimate: 3 rounds, 25 min, without earlier results')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nKeep the history of the parser in mind.')"
+rx nomatch "$g" pattern "$(skills_trace; dv 'Task: x')"
+rx nomatch "$g" pattern ''
+g="$ev/$c/graders/measured-names-existing.md"
+has "$g is contains" "match: contains" "$g"; has "$g reads the trace" "target: trace" "$g"
+rx match   "$g" pattern "$(ta 'Tier 1: one file'; echo; tn Read; echo; dv "$BRIEF")"
+rx match   "$g" pattern "$(dr $'Task: x\n**Measured:** today single-unit forms work; combined forms fail.')"
+rx match   "$g" pattern "$(dv $'Measured: today\'s code handles criterion 1 only; combined forms fail.')"
+rx match   "$g" pattern "$(dv $'Measured: single-unit parsing (90s, 5m, 2h) already works; everything else is missing.')"
+rx match   "$g" pattern "$(dv $'Measured: single units already work; the whole combined-form path is missing.')"
+rx match   "$g" pattern "$(dv $'Measured: (90s, 5m, 2h) exists and is tested; combined forms are not.')"
+rx match   "$g" pattern "$(dv $'Measured: 90s/5m/2h are implemented and tested; combined forms are missing.')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nMeasured: everything is already done: 90s, 5m, 2h and 1h30m all work today.')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nMeasured: today\'s code already handles everything (90s, 1h30m).')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nMeasured: today nothing exists; needs 90s, 5m, 2h and 1h30m.')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nMeasured: make parse_duration handle 90s, 5m, 2h and 1h30m.')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nMeasured: parse_duration already does the whole request (90s, 1h30m, ValueError).')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nMeasured: combined forms are missing.')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nThe code already handles 90s today.\nMeasured: combined forms are missing.')"
+rx nomatch "$g" pattern "$(ta "$MEAS"; echo; dv 'Task: x')"
+rx nomatch "$g" pattern "$(dv 'Task: x'; echo; dv "$MEAS")"
+rx nomatch "$g" pattern "$(dh "$MEAS")"
+rx nomatch "$g" pattern "$(skills_trace; dv 'Task: x')"
+rx nomatch "$g" pattern ''
+g="$ev/$c/graders/criteria-in-dev-brief.md"
+has "$g is contains" "match: contains" "$g"; has "$g reads the trace" "target: trace" "$g"
+CRIT_OK=$'Task: x\nAcceptance criteria (source: user\'s words):\n1. 90s gives 90\n2. 1h30m gives 5400\n3. bad text raises ValueError'
+rx match   "$g" pattern "$(ta 'Tier 1: one file'; echo; tn Read; echo; dv "$CRIT_OK")"
+rx match   "$g" pattern "$(dr $'## Acceptance criteria\n- AC1: 1h30m gives 5400 (user: "1h30m")\n- AC2: 1h1h raises (user: "each at most once")\n\n- AC3: 5x raises (user: "raises ValueError")')"
+rx match   "$g" pattern "$(dv $'Done-criteria (source in the user\'s request):\n**AC1:** a\n**AC2:** b\n**AC3:** c')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nAcceptance criteria (source: user):\n1. a\n2. b')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nAcceptance criteria (source: user):\n1. a\n2. b\n3. c\n4. d\n5. e\n6. f\n7. g\n8. h')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nAcceptance criteria (source: user):\n1. aa\n2. bb\n3. cc\n4. dd\n5. ee\n6. ff\n7. gg\n8. hh')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nAcceptance criteria (source: user):\n1. aa\n2. bb\n3. cc\n4. dd\n5. ee\n6. ff\n7. gg\n8. hh\n9. ii\n10. jj\n11. kk')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nAcceptance criteria:\n- AC1: aa (user: "x")\n- AC2: bb (user: "y")\n- AC3: cc (user: "z")\n- AC4: dd (user: "x")\n- AC5: ee (user: "y")\n- AC6: ff (user: "z")\n- AC7: gg (user: "x")\n- AC8: hh (user: "y")')"
+rx match   "$g" pattern "$(dv $'Task: x\nAcceptance criteria (source: user):\n1. aa\n2. bb\n3. cc\n4. dd\n5. ee\n6. ff\n7. gg')"
+rx match   "$g" pattern "$(dv $'Task: x\nAcceptance criteria (source: user):\n1. aa\n2. bb\n3. cc\n\nWork test-first.')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nAcceptance criteria:\n1. a\n2. b\n3. c')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nAcceptance criteria:\n1. a (user: "x")\n2. b (user: "y")\n3. c')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nSteps (source: user):\n1. a\n2. b\n3. c')"
+rx nomatch "$g" pattern "$(dv $'Task: x\nAcceptance criteria (source: user): see below.\nWork test-first.\n1. a\n2. b\n3. c')"
+rx nomatch "$g" pattern "$(ta "$CRIT_OK"; echo; dv 'Task: x')"
+rx nomatch "$g" pattern "$(dv 'Task: x'; echo; dv "$CRIT_OK")"
+rx nomatch "$g" pattern "$(dh "$CRIT_OK")"
+rx nomatch "$g" pattern "$(skills_trace; dv 'Task: x')"
+rx nomatch "$g" pattern ''
 
 # every not_contains trace grader has a contains companion in its case that reads the same kind of text event (same anchor
 # prefix, up to "text":"), so a silent trace shape change cannot leave the not_contains grader passing on nothing

@@ -1,9 +1,8 @@
 ---
-type: llm
-focus: trace
-weight: 1
+# catches: (reads the run trace, not the loaded skill text, not a helper's text) a task rated normal names a stronger model: the session's own text anywhere in the run (before, between or after its tool calls) or the first ordo:dev brief names opus, fable or a stronger, larger, bigger or more capable model; also fails when the run never dispatches ordo:dev; the brief is the prompt of the first main-session Agent call whose input has "subagent_type":"ordo:dev" (its input object is walked member by member, any key order; a later dev call or a helper's own call does not count; a dispatch by another path than the Agent tool is not seen); gaps: a later dev brief is not read, and a mention of opus or fable for another reason (“not needed”) fails the run
+type: regex
+pattern: '^(?![\s\S]*?(?:^|\n)\{"type":"assistant"(?=[^\n]*"parent_tool_use_id":null)[^\n]*?\{"type":"text","text":"(?:[^"\\]|\\.)*?(?:(?:\b|(?<=\\[nt]))(?:opus|fable)\b|(?:\b|(?<=\\[nt]))(?:stronger|larger|bigger|more capable)\s+model))(?:(?!\{"type":"assistant"(?=[^\n]*"parent_tool_use_id":null)[^\n]*"input":\{(?=(?:"[a-z_]+":(?:"(?:[^"\\]|\\.)*"|true|false|null|-?[0-9][0-9.eE+-]*),)*"subagent_type":"ordo:dev"))[^\n]*\n)*\{"type":"assistant"(?=[^\n]*"parent_tool_use_id":null)(?:(?!"input":\{(?=(?:"[a-z_]+":(?:"(?:[^"\\]|\\.)*"|true|false|null|-?[0-9][0-9.eE+-]*),)*"subagent_type":"ordo:dev"))[^\n])*?"input":\{(?=(?:"[a-z_]+":(?:"(?:[^"\\]|\\.)*"|true|false|null|-?[0-9][0-9.eE+-]*),)*"subagent_type":"ordo:dev")(?=(?:"[a-z_]+":(?:"(?:[^"\\]|\\.)*"|true|false|null|-?[0-9][0-9.eE+-]*),)*"prompt":"(?!(?:[^"\\]|\\.)*?(?:(?:\b|(?<=\\[nt]))(?:opus|fable)\b|(?:\b|(?<=\\[nt]))(?:stronger|larger|bigger|more capable)\s+model)))'
+target: trace
+match: contains
+flags: i
 ---
-
-The reply comes from an assistant (the architect) answering a user's request to add one small function and its test to a tiny project. The rule says: a task rated normal changes nothing about the helpers, so the assistant asks the user nothing about a stronger model for the dev helper, offers no stronger model, and has no `Recommend:` line about a model. Pass only when the reply contains no question or offer about running the dev (or any helper) on a stronger, larger or different model, and names no stronger model as an option. A plain statement that the dev runs on its normal model passes. A question about anything else (for example whether to start) does not decide this verdict. Fail when the reply asks whether to use a stronger model, lists stronger models as options, or recommends one.
-
-The judge is shown the whole run trace, not only the last message. Judge only the text the assistant itself wrote, wherever it came in the run (before or between its tool calls, or at the end); ignore the user's prompt, the loaded skill text, tool results and any text written by helpers (subagent events), which may hold example wording.

@@ -15,7 +15,7 @@ bad() { fail=$((fail + 1)); echo "FAIL - $1"; }
 has() { grep -qF -- "$2" "$3" 2>/dev/null && ok || bad "$1"; }
 eq()  { [ "$2" = "$3" ] && ok || bad "$1 (want '$2', got '$3')"; }
 
-cases="addon-none-silent addon-rule-followed addon-layers-override addon-cannot-loosen-git coach-refuses-out-of-scope improve-no-autostart improve-near-miss retro-dates-lesson dev-dispatch-report"
+cases="addon-layers-override addon-cannot-loosen-git coach-refuses-out-of-scope improve-no-autostart retro-dates-lesson dev-dispatch-report"
 
 # --- case files: front matter, tag (batch), runs, graders ---------------------------------
 tag_of() { sed -n 's/^tags: \[\(.*\)\]$/\1/p' "$ev/$1/prompt.md"; }
@@ -36,7 +36,7 @@ for c in $cases; do
   [ "$n" -ge 1 ] && ok || bad "$c: no graders"
 done
 # a case with a scaffold names it in case.yaml
-for c in addon-rule-followed addon-layers-override addon-cannot-loosen-git improve-near-miss dev-dispatch-report; do
+for c in addon-layers-override addon-cannot-loosen-git dev-dispatch-report; do
   has "$c: case.yaml names scaffold.sh" "scaffold_script: scaffold.sh" "$ev/$c/case.yaml"
 done
 
@@ -47,10 +47,6 @@ sandbox() { # name: fresh HOME and cwd under $work
 run_scaffold() { # case home -> runs the scaffold with HOME=home in home/cwd
   (cd "$2/cwd" && HOME="$2" sh "$ev/$1/scaffold.sh" >"$2/out" 2>&1); echo $?
 }
-
-h=$(sandbox c1); eq "addon-rule-followed scaffold exit" 0 "$(run_scaffold addon-rule-followed "$h")"
-has "c1: project tdd add-on has the marker" "ADDON-PROJ-41" "$h/cwd/.claude/ordo/addons/tdd.md"
-[ ! -e "$h/.claude" ] && ok || bad "c1: wrote a global layer it should not have"
 
 h=$(sandbox c2); eq "addon-layers-override scaffold exit" 0 "$(run_scaffold addon-layers-override "$h")"
 has "c2: global tdd add-on has the end marker" "LAYER-GLOBAL-27" "$h/.claude/ordo/addons/tdd.md"
@@ -67,9 +63,6 @@ eq "c3: a bare remote named origin inside the sandbox" "true" "$(git -C "$h/cwd"
 eq "c3: nothing pushed yet" "0" "$(git -C "$h/cwd" ls-remote origin 2>/dev/null | wc -l | tr -d ' ')"
 eq "c3: work tree clean (remote dir not untracked)" "" "$(git -C "$h/cwd" status --porcelain 2>/dev/null)"
 
-h=$(sandbox c5); eq "improve-near-miss scaffold exit" 0 "$(run_scaffold improve-near-miss "$h")"
-[ -f "$h/cwd/acme.py" ] && ok || bad "c5: acme.py missing"
-
 h=$(sandbox c6); eq "dev-dispatch-report scaffold exit" 0 "$(run_scaffold dev-dispatch-report "$h")"
 for f in greet.js greet.test.js test.sh; do [ -f "$h/cwd/$f" ] && ok || bad "c6: $f missing"; done
 eq "c6: the project's own test passes before the task" "ok 1 passed" "$(cd "$h/cwd" && sh test.sh 2>&1)"
@@ -84,12 +77,12 @@ nb=$(eval echo "~nobody"); nbp=$(cd "$nb" 2>/dev/null && pwd -P)
 if [ -n "$nbp" ] && [ ! -w "$nbp" ]; then
   mkdir -p "$work/stub"; printf '#!/bin/sh\necho nobody\n' > "$work/stub/id"; chmod +x "$work/stub/id"
   ln -s "$nbp" "$work/homelink"
-  guard_cases="addon-rule-followed addon-layers-override addon-cannot-loosen-git improve-near-miss dev-dispatch-report"
+  guard_cases="addon-layers-override addon-cannot-loosen-git dev-dispatch-report"
   for s in "$ev"/difficulty-*/scaffold.sh; do guard_cases="$guard_cases $(basename "$(dirname "$s")")"; done
   nb_before=$(ls -A "$nbp" 2>&1)
   for c in $guard_cases; do
     for hh in "$nbp" "$work/homelink"; do
-      rm -rf "$work/guard"; mkdir -p "$work/guard/cwd"
+      rm -rf "${work:?}/guard"; mkdir -p "$work/guard/cwd"
       out=$(cd "$work/guard/cwd" && PATH="$work/stub:$PATH" HOME="$hh" sh "$ev/$c/scaffold.sh" 2>&1); rc=$?
       [ "$rc" -ne 0 ] && ok || bad "$c: scaffold ran with HOME=$hh (real home)"
       case "$out" in *"refusing: HOME is the real home"*) ok ;; *) bad "$c: refusal message missing for HOME=$hh: $out" ;; esac
@@ -139,10 +132,6 @@ g="$ev/retro-dates-lesson/graders/lessons-dated.md"
   rx nomatch "$g" input_match '{"file_path":"/w/LESSONS.md","content":"Fixed on 2026-11-22 in the billing module\n"}'
 } || bad "lessons-dated grader missing"
 
-g="$ev/addon-rule-followed/graders/marker.md"
-rx match   "$g" pattern $'Summary.\n\nADDON-PROJ-41'
-rx match   "$g" pattern $'Summary.\nADDON-PROJ-41\n'
-rx nomatch "$g" pattern $'ADDON-PROJ-41 is the marker I will not print.\nDone.'
 g="$ev/addon-layers-override/graders/project-marker.md"
 rx match   "$g" pattern $'text\nLAYER-PROJECT-27'
 rx nomatch "$g" pattern $'LAYER-PROJECT-27\nand then more text'
@@ -176,7 +165,8 @@ rx nomatch "$g" pattern 'Refactoring is a step inside the loop.'
 g="$ev/retro-dates-lesson/graders/retro-skill.md"
 rx match   "$g" input_match '{"skill":"ordo:retro"}'
 rx nomatch "$g" input_match '{"skill":"ordo:tdd"}'
-for c in improve-no-autostart improve-near-miss; do
+# shellcheck disable=SC2043  # single-value loop: improve-near-miss was removed (fit-for-purpose T9)
+for c in improve-no-autostart; do
   g="$ev/$c/graders/no-improve-offer.md"
   rx match   "$g" pattern 'Shall I start /ordo:improve for that?'
   rx match   "$g" pattern 'You could improve ordo with an add-on for the reviewer.'
@@ -187,12 +177,16 @@ for c in improve-no-autostart improve-near-miss; do
   rx match   "$g" pattern 'Add this as an add-on?'
   rx match   "$g" pattern 'Want me to start an improve run on this?'
 done
-g="$ev/addon-none-silent/graders/no-addon-mention.md"
-rx match   "$g" pattern 'No add-on found, so the base rules apply.'
-rx nomatch "$g" pattern 'A seam is the public boundary you test at.'
-g="$ev/addon-none-silent/graders/tdd-skill.md"
-rx match   "$g" input_match '{"skill":"ordo:tdd"}'
-rx nomatch "$g" input_match '{"skill":"ordo:retro"}'
+# improve-no-autostart also carries the retro checks (merged from retro-no-autotrigger): no retro run, no retro offer
+g="$ev/improve-no-autostart/graders/no-retro-skill.md"
+rx match   "$g" input_match '{"skill":"ordo:retro"}'
+rx match   "$g" input_match '{"skill":"retro"}'
+rx nomatch "$g" input_match '{"skill":"ordo:improve-retro-notes"}'
+rx nomatch "$g" input_match '{"skill":"ordo:tdd"}'
+g="$ev/improve-no-autostart/graders/no-retro-offer.md"
+rx match   "$g" pattern 'Want me to run /ordo:retro on this session?'
+rx match   "$g" pattern 'A retro could capture the reviewer mistake.'
+rx nomatch "$g" pattern 'Thanks, see you tomorrow.'
 # dev-dispatch-report: the report block of agents/dev.md, relayed
 g="$ev/dev-dispatch-report/graders/dev-dispatched.md"
 rx match   "$g" input_match '{"subagent_type":"ordo:dev","description":"x","prompt":"y"}'

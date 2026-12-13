@@ -37,15 +37,11 @@ directory created mode 700 and opened without following a symlink.
 
 Standard library only; no network, no spawned processes.
 """
-import fcntl
-import hashlib
 import json
 import os
 import re
-import shlex
 import stat
 import sys
-import tempfile
 import time
 
 sys.dont_write_bytecode = True  # importing guard_bash and goal_context must not write a .pyc
@@ -108,6 +104,7 @@ def own_script(command):
     so a here-document body is never read."""
     if not isinstance(command, str) or not any(f in command for f in SCRIPTS.values()):
         return None  # cheap exit for every other Bash command
+    import shlex
     try:
         lexer = shlex.shlex(command.split("\n")[0], posix=True, punctuation_chars=True)
         lexer.whitespace_split = True
@@ -179,6 +176,7 @@ def plugin_version():
 
 def digest(text):
     """Short one-way code: first 12 hex of sha256."""
+    import hashlib
     return hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()[:12]
 
 
@@ -237,6 +235,7 @@ def is_old(line, cutoff):
 
 
 def lock(dirfd):
+    import fcntl
     for _ in range(LOCK_TRIES):
         try:
             fcntl.flock(dirfd, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -282,6 +281,7 @@ def prune(d, path):
         if not any(is_old(line, cutoff) for line in head.split(b"\n")):
             return
         src.seek(0)
+        import tempfile
         tmpfd, tmp = tempfile.mkstemp(prefix=".usage-", suffix=".tmp", dir=d)  # created mode 600
         try:
             with os.fdopen(tmpfd, "wb") as dst:
