@@ -1,10 +1,13 @@
 {
   "name": "ordo",
-  "version": "0.27.0",
+  "version": "0.27.1",
   "description": "Senior dev, senior QA, code reviewer, business analyst, product owner and reader agents plus tdd, diagnose, refine, consult-panel, decision, design, grill, eval-plan, workflow, goal and retro skills, the improve skill with its read-only coach agent, a user-started feedback report, a Bash guard hook, a goal hook, an opt-in local usage log and a status line badge mod",
   "license": "MIT",
   "types": "./types/index.d.ts",
   "repository": "https://github.com/gfarkas-ep/ordo",
+  "network": {
+    "hosts": ["github.com", "api.github.com"]
+  },
   "author": {
     "name": "gfarkas-ep"
   }
