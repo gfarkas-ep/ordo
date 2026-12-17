@@ -17,7 +17,7 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 cat > "$TMP/check.mjs" <<'JS'
-const { LOADED, NOT_LOADED, nextLoaded, isWorkflowPrompt, render, hasSpareRow } = await import(process.env.BADGE_MOD);
+const { LOADED, NOT_LOADED, LOADED_COLOR, nextLoaded, isOrdoCommand, render, hasSpareRow } = await import(process.env.BADGE_MOD);
 
 let pass = 0, fail = 0;
 const check = (name, ok) => { if (ok) { pass++; console.log('PASS ' + name); } else { fail++; console.log('FAIL ' + name); } };
@@ -30,46 +30,51 @@ const ok = { ref: 'r', result: 'Launching skill', text: 't' };
 const load = (skill, extra = {}) => ({ tool: 'Skill', skill, tool_use_id: 'toolu_x', ...extra });
 
 // Fixed expected texts (spec A4), not taken from the module.
-check('LOADED text is ordo', LOADED === 'ordo');
-check('NOT_LOADED text is ordo: not loaded', NOT_LOADED === 'ordo: not loaded');
+check('LOADED text is ◉ ordo', LOADED === '◉ ordo');
+check('NOT_LOADED text is ○ ordo: not loaded', NOT_LOADED === '○ ordo: not loaded');
 
-{ const $ = fresh(); check('fresh state renders ordo: not loaded', shown($) === 'ordo: not loaded'); }
+{ const $ = fresh(); check('fresh state renders ordo: not loaded', shown($) === '○ ordo: not loaded'); }
 
 { const $ = fresh(); handle($, load('ordo:workflow'), ok);
-  check('main-session ordo:workflow load renders ordo', shown($) === 'ordo'); }
+  check('main-session ordo:workflow load renders ordo', shown($) === '◉ ordo'); }
 
 { const $ = fresh(); handle($, load('ordo:workflow', { agentId: null }), ok);
-  check('agentId null (as on main-session result events) counts as main session', shown($) === 'ordo'); }
+  check('agentId null (as on main-session result events) counts as main session', shown($) === '◉ ordo'); }
 
 { const $ = fresh(); handle($, load('ordo:workflow', { agentId: 'a3808deaef776492f' }), ok);
-  check('subagent load leaves not loaded', shown($) === 'ordo: not loaded'); }
+  check('subagent load leaves not loaded', shown($) === '○ ordo: not loaded'); }
 
 { const $ = fresh(); handle($, load('ordo:workflow'), { ...ok, isError: true });
-  check('failed load (isError true) leaves not loaded', shown($) === 'ordo: not loaded'); }
+  check('failed load (isError true) leaves not loaded', shown($) === '○ ordo: not loaded'); }
 
 { const $ = fresh(); handle($, load('ordo:workflow'), { ...ok, isError: false });
-  check('result with isError false counts as success', shown($) === 'ordo'); }
+  check('result with isError false counts as success', shown($) === '◉ ordo'); }
 
 { const $ = fresh(); handle($, load('ordo:workflow'), { deny: 'blocked by policy' });
-  check('denied load ({ deny } without isError) leaves not loaded', shown($) === 'ordo: not loaded'); }
+  check('denied load ({ deny } without isError) leaves not loaded', shown($) === '○ ordo: not loaded'); }
 { const $ = fresh(); handle($, load('ordo:workflow'), { deny: '' });
-  check('denied load with an empty reason leaves not loaded', shown($) === 'ordo: not loaded'); }
+  check('denied load with an empty reason leaves not loaded', shown($) === '○ ordo: not loaded'); }
 { const $ = fresh(); handle($, load('ordo:workflow'), { ...ok, deny: undefined });
-  check('result with deny undefined counts as success', shown($) === 'ordo'); }
+  check('result with deny undefined counts as success', shown($) === '◉ ordo'); }
 
-for (const name of ['other:workflow', 'workflow', 'ordo:goal', 'ordo:workflowx', 'Ordo:workflow', 'ordo:workflow ', 'xordo:workflow']) {
+for (const name of ['ordo:workflow', 'ordo:goal', 'ordo:tdd', 'ordo:spike']) {
   const $ = fresh(); handle($, load(name), ok);
-  check(`name ${JSON.stringify(name)} leaves not loaded`, shown($) === 'ordo: not loaded');
+  check(`main-session load of ${name} renders ordo`, shown($) === '◉ ordo');
+}
+
+for (const name of ['other:workflow', 'other:goal', 'workflow', 'goal', 'ordo', 'ordo:', 'Ordo:goal', 'ordo:goal ', 'xordo:goal', 'ordo:a:b', 'ordo: goal']) {
+  const $ = fresh(); handle($, load(name), ok);
+  check(`name ${JSON.stringify(name)} leaves not loaded`, shown($) === '○ ordo: not loaded');
 }
 
 { const $ = fresh(); handle($, { tool: 'Skill', tool_use_id: 'x' }, ok);
-  check('event without skill leaves not loaded', shown($) === 'ordo: not loaded'); }
+  check('event without skill leaves not loaded', shown($) === '○ ordo: not loaded'); }
 { const $ = fresh(); handle($, { skill: 'ordo:workflow', tool_use_id: 'x' }, ok);
-  check('event without tool leaves not loaded', shown($) === 'ordo: not loaded'); }
+  check('event without tool leaves not loaded', shown($) === '○ ordo: not loaded'); }
 { const $ = fresh(); handle($, load('ordo:workflow', { tool: 'Read' }), ok);
-  check('other tool carrying the skill name leaves not loaded', shown($) === 'ordo: not loaded'); }
+  check('other tool carrying the skill name leaves not loaded', shown($) === '○ ordo: not loaded'); }
 { const $ = fresh(); handle($, load('ordo:workflow', { tool: 'skill' }), ok);
-  check('tool name in other case leaves not loaded', shown($) === 'ordo: not loaded'); }
+  check('tool name in other case leaves not loaded', shown($) === '○ ordo: not loaded'); }
 
 for (const [label, ev, res] of [
   ['null event', null, ok], ['undefined event', undefined, ok], ['string event', 'Skill', ok],
@@ -80,50 +85,62 @@ for (const [label, ev, res] of [
   let threw = false;
   try { handle($, ev, res); } catch { threw = true; }
   check(`${label} does not throw`, !threw);
-  check(`${label} leaves not loaded`, shown($) === 'ordo: not loaded');
+  check(`${label} leaves not loaded`, shown($) === '○ ordo: not loaded');
 }
 
 { const $ = fresh(); handle($, load('ordo:workflow'), ok);
   handle($, load('ordo:workflow'), ok);
-  check('second load stays ordo', shown($) === 'ordo'); }
+  check('second load stays ordo', shown($) === '◉ ordo'); }
 
 { const $ = fresh(); handle($, load('ordo:workflow'), ok);
   handle($, { cwd: '/x', surface: 'cli', isInteractive: true }, undefined);
   handle($, { skill: 'ordo:workflow', source: 'plugin', pluginName: 'ordo' }, ok);
-  check('non-tool event (session start, skill prompt) leaves ordo', shown($) === 'ordo'); }
+  check('non-tool event (session start, skill prompt) leaves ordo', shown($) === '◉ ordo'); }
 
 { const $ = fresh(); handle($, load('ordo:workflow'), ok);
   handle($, load('other:workflow'), ok);
   handle($, load('ordo:workflow', { agentId: 'a1' }), { ...ok, isError: true });
   handle($, null, null);
-  check('later non-matching events never turn the flag off', shown($) === 'ordo'); }
+  check('later non-matching events never turn the flag off', shown($) === '◉ ordo'); }
 
-// Typed load (skill.prompt): ordo's own workflow only; the skill name may come bare or with the plugin.
+// Typed load (prompt.submit): the engine sets `command` on a slash command the person typed; the
+// name is `ordo:<skill>`. A bare name could be the user's own command, and isMeta marks a prompt the
+// person did not type.
+const cmd = (name, extra = {}) => ({ text: '/x', command: { name, args: '' }, wait: false, ...extra });
 for (const [label, ev, want] of [
-  ['bare name with pluginName ordo', { skill: 'workflow', pluginName: 'ordo' }, true],
-  ['full name with pluginName ordo', { skill: 'ordo:workflow', pluginName: 'ordo' }, true],
-  ['full name without pluginName', { skill: 'ordo:workflow' }, false],
-  ['other plugin workflow', { skill: 'workflow', pluginName: 'other' }, false],
-  ['other plugin with full ordo name', { skill: 'ordo:workflow', pluginName: 'other' }, false],
-  ['ordo goal', { skill: 'goal', pluginName: 'ordo' }, false],
-  ['ordo:goal', { skill: 'ordo:goal', pluginName: 'ordo' }, false],
-  ['missing pluginName', { skill: 'workflow' }, false],
-  ['missing skill', { pluginName: 'ordo' }, false],
-  ['near-miss name', { skill: 'workflowx', pluginName: 'ordo' }, false],
-  ['null event', null, false], ['undefined event', undefined, false], ['string event', 'workflow', false],
+  ['ordo:goal', cmd('ordo:goal'), true],
+  ['ordo:workflow', cmd('ordo:workflow'), true],
+  ['ordo:goal with isMeta undefined', cmd('ordo:goal', { isMeta: undefined }), true],
+  ['ordo:goal with isMeta true (not typed)', cmd('ordo:goal', { isMeta: true }), false],
+  ['bare goal', cmd('goal'), false],
+  ['other plugin skill', cmd('other:goal'), false],
+  ['empty name after the prefix', cmd('ordo:'), false],
+  ['name with a space', cmd('ordo:goal x'), false],
+  ['second colon', cmd('ordo:a:b'), false],
+  ['upper case plugin', cmd('Ordo:goal'), false],
+  ['built-in command', cmd('compact'), false],
+  ['no command (plain text)', { text: 'ordo:goal', wait: false }, false],
+  ['command without name', { text: '/x', command: {} }, false],
+  ['non-string name', cmd(5), false],
+  ['null command', { text: '/x', command: null }, false],
+  ['null event', null, false], ['undefined event', undefined, false], ['string event', 'ordo:goal', false],
 ]) {
   let got, threw = false;
-  try { got = isWorkflowPrompt(ev); } catch { threw = true; }
-  check(`isWorkflowPrompt: ${label} is ${want}`, !threw && got === want);
+  try { got = isOrdoCommand(ev); } catch { threw = true; }
+  check(`isOrdoCommand: ${label} is ${want}`, !threw && got === want);
 }
+
+// The loaded colour is blue, the logo navy's hue lightened (the drawing is checked by the engine test, which CI skips).
+check('emblems are the single code points U+25C9 and U+25CB, then a space', LOADED.codePointAt(0) === 0x25C9 && NOT_LOADED.codePointAt(0) === 0x25CB && LOADED[1] === ' ' && NOT_LOADED[1] === ' ');
+check('LOADED_COLOR is the chosen blue #7599F0', LOADED_COLOR === '#7599F0');
 
 for (const flag of [undefined, null, true, false, 0, 1, '', 'ordo', 'yes', {}, []]) {
   const out = render(flag);
-  check(`render(${JSON.stringify(flag)}) is exactly one of the two strings`, out === 'ordo' || out === 'ordo: not loaded');
+  check(`render(${JSON.stringify(flag)}) is exactly one of the two strings`, out === '◉ ordo' || out === '○ ordo: not loaded');
 }
-check('render(true) is ordo', render(true) === 'ordo');
-check('render(false) is ordo: not loaded', render(false) === 'ordo: not loaded');
-check('render of a truthy non-true value (1, "ordo") is ordo: not loaded', render(1) === 'ordo: not loaded' && render('ordo') === 'ordo: not loaded');
+check('render(true) is ◉ ordo', render(true) === '◉ ordo');
+check('render(false) is ○ ordo: not loaded', render(false) === '○ ordo: not loaded');
+check('render of a truthy non-true value (1, "ordo") is ordo: not loaded', render(1) === '○ ordo: not loaded' && render('ordo') === '○ ordo: not loaded');
 
 // Spare row (AC11, spec A-rows): a row is spare when maxRows exceeds the lines the user's own
 // status line output takes (none for null or empty text, one per line, trailing newlines ignored).
@@ -213,11 +230,11 @@ else
 fi
 
 # Registration (AC2, AC10; also checked by the engine test, which CI lacks): badge.mjs hooks ui.render
-# on component StatusLine, skill.prompt, and tool.call on the Skill tool, and names no AbovePrompt.
+# on component StatusLine, prompt.submit, and tool.call on the Skill tool, and names no AbovePrompt.
 # Comment-only lines are ignored.
 if [ -f "$BADGE" ]; then
   rcode="$(grep -vE '^[[:space:]]*//' "$BADGE")"
-  for pat in "on\\('ui\\.render', \\{ component: 'StatusLine' \\}" "on\\('skill\\.prompt'" "on\\('tool\\.call', \\{ tool: 'Skill' \\}"; do
+  for pat in "on\\('ui\\.render', \\{ component: 'StatusLine' \\}" "on\\('prompt\\.submit'" "on\\('tool\\.call', \\{ tool: 'Skill' \\}"; do
     if grep -qE "$pat" <<<"$rcode"; then pass=$((pass + 1)); else
       echo "FAIL: badge.mjs does not register a hook matching: $pat"
       fail=$((fail + 1))

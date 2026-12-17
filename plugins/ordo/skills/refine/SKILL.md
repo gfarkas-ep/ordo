@@ -35,7 +35,7 @@ Load the `ordo:grill` skill on the request first, before any other action of thi
 
 ## 3. Measure
 
-Never skipped. Find out what today already does of the goal, with the cheapest evidence that shows it: for a change in how the session or an agent behaves, the rule text plus existing traces or eval results; for a code feature, reading or running the code; otherwise whatever fits. Free evidence first; a paid run only through `ordo:eval-plan`. A point free evidence cannot answer, and the user declines to pay for, is "not measured" and counts as gap.
+Never skipped. Find out what today already does of the goal, with the cheapest evidence that shows it: for a change in how the session or an agent behaves, the rule text plus existing traces or eval results; for a code feature, reading or running the code; otherwise whatever fits. Free evidence first; a paid run only through `ordo:eval-plan`. A spike's ADR (`ordo:spike`) counts as evidence: put its path and its findings into the Measure result. A point free evidence cannot answer, and the user declines to pay for, is "not measured" and counts as gap.
 
 When today already does all or most of the goal, do not dispatch the BA: show the user what you measured, recommend cancelling or shrinking the goal, and wait. Cancel ends the run; shrink or continue goes on, shrink with the smaller goal. Otherwise, and after a shrink or continue, the BA brief carries the Measure result and says to spec only the gap.
 

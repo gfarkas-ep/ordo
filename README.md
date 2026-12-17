@@ -2,7 +2,7 @@
 
 # ordo
 
-ordo makes Claude Code work to a discipline: process sized by tier (a typo fix gets none, a risky change gets a spec, a reviewed plan and a review), review rounds that are capped and then go to you, and one goal at a time. Seven agents and thirteen skills carry it out: the main session acts as the architect, who plans, sets test seams and delegates, and the role agents are the means.
+ordo makes Claude Code work to a discipline: process sized by tier (a typo fix gets none, a risky change gets a spec, a reviewed plan and a review), review rounds that are capped and then go to you, and one goal at a time. Seven agents and fourteen skills carry it out: the main session acts as the architect, who plans, sets test seams and delegates, and the role agents are the means.
 
 | Name | Kind | Job |
 |---|---|---|
@@ -22,6 +22,7 @@ ordo makes Claude Code work to a discipline: process sized by tier (a typo fix g
 | `ordo:grill` | skill | Interviews you until a plan has no open questions |
 | `ordo:eval-plan` | skill | Plans and budgets a paid or long eval run before it starts, compares the result with the plan after |
 | `ordo:goal` | skill | Goal discipline for the architect: one current goal, side-request rule, capped review rounds, plain questions with one recommendation |
+| `ordo:spike` | skill | Time-boxed exploration for work whose solution is unknown: after your yes it tries each approach in its own throwaway worktree, in parallel, with no tests, within a time limit, and ends in one ADR that recommends building or not building; nothing is merged |
 | `ordo:workflow` | skill | The architect workflow (tiers, which agent or skill to use, git rules); the SessionStart hook line tells the main session to load it |
 | `ordo:retro` | skill | End-of-session improvement proposals, only when you invoke it; nothing is written without your approval; approved lessons go to the project's `LESSONS.md` (tag "ordo plugin" for plugin lessons); each saved lesson starts with the date it was saved |
 | `ordo:feedback` | skill | Drafts a feedback or issue report, prints it in full and sends it only after your explicit yes on that exact text; also shows or clears your usage log; only when you invoke it |
@@ -102,6 +103,7 @@ Each switch turns off one rule or review step. All are on by default except `usa
 | `po_acceptance_tier1` | on | The `ordo:po` acceptance of Tier 1 work that went through refine; the goal then closes when you confirm its acceptance criteria |
 | `po_acceptance_tier2` | on | The `ordo:po` acceptance of Tier 2 work; the goal then closes when you confirm its acceptance criteria |
 | `stall_watch` | on | The watch and the progress reports for background helpers and the main session's own background commands; the four brief rules stay |
+| `spike` | on | The architect's own proposals of a spike (see Spike); a typed `/ordo:spike` still works |
 | `usage_log` | off | The opt-in local usage log; `on` turns it on (see Usage log and feedback). It is never named in the `ordo: switched off:` line |
 
 A step that is off is not required for "done", for the merge to the main branch or for closing a goal. The tier switches are independent: one tier off changes nothing at the other tier. `git_rules` and `guard_hook` are independent too: with only `git_rules` off, the Bash guard still denies `git rebase` and force push. Refine, diagnose, goal discipline and the session-start line itself have no switch. The whole plugin is turned off with `claude plugin disable`.
@@ -221,13 +223,34 @@ The session carries on without asking and comes to you only for a real decision:
 | `max_parallel` | 3 | Most helpers running at once |
 | `max_parallel_tests` | CPU core count | Most test scripts running at once |
 
-After plan approval, the `max_parallel` cap counts every helper started for the plan's work (dev, code-reviewer, qa, po), not only devs, and not the panel seats before approval; work beyond it waits.
+After plan approval, the `max_parallel` cap counts every helper started for the plan's work (dev, code-reviewer, qa, po), not only devs, and not the panel seats before approval; work beyond it waits. The devs of a spike (see Spike) count too.
 
 Both are value settings that take a positive integer (see Value settings).
 
 Known limits:
 
 - No eval case tests parallel plan tasks (worktrees, merges). On a Mac with Homebrew git (measured on one Apple-silicon Mac) git cannot run inside the `claude plugin eval` sandbox, because the sandbox blocks reading Homebrew's git (`/opt/homebrew/Cellar`) and the Command Line Tools' git (`/Library/Developer/CommandLineTools`), and blocks the cache file Apple's `/usr/bin/git` writes. Worktrees and merges in parallel work are not tested by an eval.
+
+## Spike
+
+`ordo:spike` is for a request whose solution nobody knows yet: the work may not be possible, or there are several ways and you cannot tell which holds up. Instead of planning a build on a guess, the architect tries the approaches first, and builds only after a try works and you say yes.
+
+How it runs:
+
+- Proposal first. The architect proposes a spike when the solution is unknown (not when it is known), or you type `/ordo:spike`. It shows one message and starts nothing: the question, each approach, whether they run in parallel, the time limit, the worktree and branch of each approach, and a request for permission to create and commit on them. Your yes starts it; the same yes lets the architect stop a dev that is still running after the limit and remove the worktree folders after the ADR.
+- One worktree per approach. Each approach gets its own worktree and branch `spike/<slug>-<approach>`, branched from the branch you are on, and one `ordo:dev` in spike mode (brief line `Mode: spike`): no tests, no review, edits only in its worktree, commits on its branch, and a report with a findings part.
+- Parallel by default. The devs start together, within `max_parallel`; an approach beyond the cap starts when a running dev finishes and shares the same deadline. Sequential runs only when you ask for them or the proposal gives a reason.
+- One time limit for the whole spike. At the deadline each dev is told to commit and report; `watch_check_minutes` later, a dev still running is stopped (its uncommitted work is lost).
+- One ADR at the end, written with `ordo:decision` even when the limit cut the spike short: each approach, what was tried and what worked or failed, the branch names, and a recommendation (build this way, do not build, or inconclusive).
+- Nothing is merged or pushed, and no reviewer, qa or po looks at spike code. The branches stay until you delete them; the worktree folders are removed after the ADR (a folder with uncommitted files stays). A "build" recommendation is followed by an offer to start `ordo:refine`; a "do not build" ADR hands nothing off.
+
+The `spike` switch (see Switches) turns off only the architect's own proposals. `spike_minutes` sets the time limit; minutes in your prompt beat it for that one spike.
+
+| Key | Default | Covers |
+|---|---|---|
+| `spike_minutes` | 30 | Minutes the whole spike may run; a positive integer (see Value settings) |
+
+Known limits: the spike flow is rule text. Eval cases exist for the proposal (waits for your yes, no proposal for a known solution, none with the switch off, typed command with the switch off), the stop at the limit, the cap queueing, the dev's spike mode and the ADR after a stop, but they have not been run as paid evals yet; the other steps (worktree creation and its failure, the deadline wake, removing the worktree folders, the offer of `ordo:refine`) have no eval case. None of this is verified by behaviour yet.
 
 ## Difficulty and estimates
 
@@ -325,11 +348,11 @@ Apart from the `ordo: switched off:` line (see Switches), it prints only the wor
 
 ## Badge
 
-A row under your status line reads `ordo` when the main session has loaded the `ordo:workflow` skill, and `ordo: not loaded` otherwise. It shows nothing else: no tier, no goal. Your own status line output is drawn unchanged, and the row is added under it. It shows in the terminal only, and is not drawn when no row is spare under the status line (Claude Code's `maxRows` for it leaves none).
+A row under your status line reads `◉ ordo` when the main session has loaded any `ordo` skill, and `○ ordo: not loaded` otherwise. Both rows are drawn in blue, `#7599F0`. It shows nothing else: no tier, no goal. Your own status line output is drawn unchanged, and the row is added under it. It shows in the terminal only, and is not drawn when no row is spare under the status line (Claude Code's `maxRows` for it leaves none).
 
-- A load by the Skill tool counts, and so does a typed `/ordo:workflow`. A subagent's Skill tool call does not count, and neither does a failed or denied load.
-- Limit: a subagent that has `ordo:workflow` preloaded (in its agent definition) looks like a typed load to the badge, because the event names no agent. It counts as a load.
-- `/clear`, `/resume` and `/branch` reset the row to `ordo: not loaded` until the skill loads again. Compaction does not reset it.
+- A load of any `ordo:<skill>` by the Skill tool counts, and so does a typed `/ordo:<skill>`. A skill of another plugin does not. A subagent's Skill tool call does not count, and neither does a failed or denied load.
+- A typed `/ordo:<skill>` counts when Claude Code raises it as a typed command; a skill preloaded into a subagent (as `ordo:dev` and `ordo:qa` preload `ordo:tdd`) does not. Limit: a typed command that runs as a fork raises no such event, so it does not count.
+- `/clear`, `/resume` and `/branch` reset the row to `○ ordo: not loaded` until an ordo skill loads again. Compaction does not reset it.
 - It works from Claude Code 2.1.346 (the current version) on. Older versions are not supported or tested.
 - It is an ordo "mod" (`plugins/ordo/hooks/badge.mjs`, registered under `modules` in `hooks.json`). A mod runs with your user permissions; this one reads and writes no files and makes no network calls.
 - It has no `CLAUDE.md` switch. Turn it off through `/plugin` (disable the plugin) or with `disableAllHooks`.
@@ -365,7 +388,7 @@ Fields (a line holds only these, nothing else):
 - `result`: `ok` (the call finished), `failed` (it failed), `aborted` (it ended as an abort by the process) or `denied` (Claude Code refused it in auto mode). Only on `skill`, `script` and `agent` lines.
 - `round`: the number in "Round N" of the agent's brief (at most 3 digits), on `launch` lines; absent when the brief has none.
 - `version`: the plugin version.
-- `off`: the keys of the 12 switches that are off (not `usage_log`).
+- `off`: the keys of the 13 switches that are off (not `usage_log`).
 - `session`: a short one-way code made from the session ID; never the ID itself. It pairs a `start` line with the next `end` line of the same session (session length). With no session ID in the payload the line has no `session` and no `call`.
 - `call`: a short one-way code made from the session ID, the tool name and the tool input; never the command or any input itself. The same call in two sessions gets two codes. It links the `call` line, the `ask` line and the outcome line of one call.
 - `agent`: a short one-way code made from the agent's ID; never the ID itself. It links the `agent-start`, `launch` and finish lines of one agent.
@@ -392,7 +415,7 @@ Lines older than 90 days are removed the next time a line is written, and the su
 
 Estimate history. With `usage_log` on, one more file is written next to the usage log: `~/.config/ordo/estimates.jsonl`, one line per finished Tier 1 or Tier 2 task (accepted, or closed by you; not an aborted one), holding the difficulty (`normal` or `hard`), the tier, the estimate and the actual for rounds, seconds and tokens, plus the time. It holds numbers and those words only: no task text, file names, paths or project name. The script `plugins/ordo/skills/workflow/estimates.py` writes it from checked values (anything else is refused), the file is mode 600, and lines older than 90 days are removed each time a line is appended. With `usage_log` off or unset the file is not created or changed. Before each estimate the architect reads the file whenever it exists, whatever `usage_log` says, and bases its figures on the pairs in it. A failure to write it never stops the task. It is not part of the usage log: "clear my usage log" does not delete it, `ordo:feedback` does not show it, and `usage.jsonl` keeps its own fields. To delete it, remove it by hand: `rm ~/.config/ordo/estimates.jsonl`.
 
-`/ordo:feedback` runs only when you start it (nothing in the plugin starts it for you). It asks three plain questions (what happened, what you expected, anything else), builds a report with the labels of the bug template, adds the list of all 13 switches and the 14 value settings with their level (`project`, `global` or `default`; never a file path; whether or not `usage_log` is on), adds a usage summary when `usage_log` is on (you can drop it), removes paths, e-mail addresses and the terms of `~/.config/ordo/private-terms.txt` (best effort), prints the full text and sends nothing until you answer yes to that exact text. A GitHub issue is public and permanent. After a yes it sends with `gh issue create` when `gh` is installed, otherwise it prints the text and the new-issue link for you to paste. The repository address is read from the `repository` field of `plugin.json` (`https://github.com/gfarkas-ep/ordo`); when that field is not set, nothing is sent and the text is only printed. "Show my usage" prints the summary and sends nothing.
+`/ordo:feedback` runs only when you start it (nothing in the plugin starts it for you). It asks three plain questions (what happened, what you expected, anything else), builds a report with the labels of the bug template, adds the list of all 14 switches and the 15 value settings with their level (`project`, `global` or `default`; never a file path; whether or not `usage_log` is on), adds a usage summary when `usage_log` is on (you can drop it), removes paths, e-mail addresses and the terms of `~/.config/ordo/private-terms.txt` (best effort), prints the full text and sends nothing until you answer yes to that exact text. A GitHub issue is public and permanent. After a yes it sends with `gh issue create` when `gh` is installed, otherwise it prints the text and the new-issue link for you to paste. The repository address is read from the `repository` field of `plugin.json` (`https://github.com/gfarkas-ep/ordo`); when that field is not set, nothing is sent and the text is only printed. "Show my usage" prints the summary and sends nothing.
 
 ## Terms
 

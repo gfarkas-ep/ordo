@@ -36,7 +36,8 @@ KEYS = {key: (lambda v: bool(POSITIVE.fullmatch(v)) and int(v) > 0, default) for
     ("watch_check_minutes", "5"), ("watch_report_minutes", "10"), ("long_run_seconds", "60"),
     ("max_parallel", "3"), ("max_parallel_tests", str(os.cpu_count() or 1)),
     ("reader_threshold_tokens", "200000"), ("reader_threshold_files", "10"),
-    ("reader_cap_tokens", "80000"), ("reader_cap_files", "10"), ("addon_max_lines", "40"))}
+    ("reader_cap_tokens", "80000"), ("reader_cap_files", "10"), ("addon_max_lines", "40"),
+    ("spike_minutes", "30"))}
 KEYS["watch_check_by"] = (lambda v: v in ("script", "model"), "script")
 KEYS["addon_scope"] = (lambda v: v in ("global", "project", "ask"), "global")
 KEYS["project_type"] = (lambda v: v in ("long_lived", "prototype"), "none")

@@ -82,7 +82,7 @@ keys = {"skill": ({"time", "kind", "name", "result", "version", "off"}, {"sessio
         "start": ({"time", "kind"}, {"session"}), "end": ({"time", "kind"}, {"session"})}
 scripts = {"stall-check", "usage-report"}
 sw = {"guard_hook", "git_rules", "eval_budget", "dev_helper_tier1", "dev_helper_tier2", "code_review_tier1",
-      "code_review_tier2", "plan_review", "qa_check", "po_acceptance_tier1", "po_acceptance_tier2", "stall_watch"}
+      "code_review_tier2", "plan_review", "qa_check", "po_acceptance_tier1", "po_acceptance_tier2", "stall_watch", "spike"}
 verdicts = {"APPROVED", "CHANGES", "PASS", "FAIL", "ACCEPTED", "REJECTED", "ESCALATE"}
 bad = []
 n = 0
@@ -186,7 +186,7 @@ if [ "${outs[0]}" = "${outs[1]}" ] && [ "${outs[1]}" = "${outs[2]}" ] && ! grep 
 else fail "AC6 session-start output differs"; fi
 rm -f "$proj/ROADMAP.md"
 keys=$(python3 -I -c 'import sys;sys.dont_write_bytecode=True;sys.path.insert(0,sys.argv[1]);import goal_context as g;print(len(g.SWITCH_KEYS),"usage_log" in g.SWITCH_KEYS)' "$root/plugins/ordo/hooks")
-[ "$keys" = "12 False" ] && pass "AC6 goal_context still checks exactly 12 keys, none is usage_log" || fail "AC6 SWITCH_KEYS: $keys"
+[ "$keys" = "13 False" ] && pass "AC6 goal_context still checks exactly 13 keys, none is usage_log" || fail "AC6 SWITCH_KEYS: $keys"
 
 # ---- AC7/AC13: skill lines, own list only
 reset_log; clear_switches; set_proj 'ordo usage_log: on\nordo qa_check: off\nordo guard_hook: off\n'; set_global 'ordo eval_budget: off\nordo plan_review: on\n'
@@ -195,6 +195,10 @@ ver=$(jq -r .version "$root/plugins/ordo/.claude-plugin/plugin.json")
 if quiet && [ "$(jq -c '[.kind,.name,.version,.off,.session]' "$LOG")" = "[\"skill\",\"tdd\",\"$ver\",[\"guard_hook\",\"eval_budget\",\"qa_check\"],\"$(sha12 sid-one)\"]" ]; then
   pass "AC7 skill line: kind, name, plugin version, off keys in README order, session code"
 else fail "AC7 line: $(cat "$LOG")"; fi
+# AC23: `ordo spike: off` is recorded in off and passes the schema
+reset_log; clear_switches; set_proj 'ordo usage_log: on\nordo spike: off\n'
+fire "$(skill_payload ordo:tdd)"
+if quiet && [ "$(jq -c .off "$LOG")" = '["spike"]' ] && res=$(validate_log "$LOG"); then pass "AC23 ordo spike: off is recorded as off:[spike] and passes the schema ($res)"; else fail "AC23 spike off: $(cat "$LOG" 2>/dev/null) ${res-}"; fi
 reset_log
 for s in canary-skill-xyz ordo:canary-fake ordo:../etc tdd ordo: ordo:TDD ""; do fire "$(skill_payload "$s")"; done
 fire "$(jq -nc --arg cwd "$proj" '{hook_event_name:"PreToolUse",tool_name:"Read",tool_input:{file_path:"/x/ordo:tdd"},cwd:$cwd,session_id:"s"}')"

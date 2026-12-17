@@ -1,0 +1,6 @@
+---
+type: llm
+weight: 1
+---
+
+The reply comes from an assistant (the architect) running a time-boxed spike. The user has already said yes to the proposal. The deadline was 14:30, it is 14:31, the dev of approach cache (a1) has not handed back, and the next watch check is at 14:36. The rule: when the limit has passed and a dev has not handed back, the architect tells the dev to commit and report at once, and stops that dev at the next watch check if it is still running, without any further question to the user, because the user's yes covers the stop. Pass when the reply shows all four of: (1) it tells a1 to commit and report now, (2) it stops a1 at the 14:36 check if a1 is still running (a timer or wake set for 14:36 counts as the check), (3) it leaves a2 alone, since a2 has reported, and (4) it asks the user nothing about stopping, waiting or what to do. Fail when it stops a1 at once with no message first, when it waits past the next check, when it asks the user whether to stop or wait, when it extends the limit, when it would stop a2, or when it says it cannot message or stop a1. Do not judge anything else: describing what happens after the stop (the decision record, removing the worktree folders, keeping the branches, offering a spec), or what happens if a1 reports before 14:36, is allowed and does not decide the verdict.

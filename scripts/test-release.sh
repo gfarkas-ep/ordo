@@ -281,5 +281,24 @@ bullet="$(grep -F -- '- **Hard with a dev step**' plugins/ordo/skills/workflow/e
 [ -n "$dev_model" ] && ok || bad "dev.md has a model: line"
 case "$bullet" in *"ships as $dev_model"*) ok ;; *) bad "workflow Hard bullet names dev.md model '$dev_model' (ships as ...)" ;; esac
 
+# --- item 21 T4: release 0.28.0 (a manifest a program reads, and the rows and counts a person adds up; pins catch a missing row or count, not wrong prose) ---
+eq "plugin.json version" 0.28.0 "$(jq -r .version "$plugin" 2>/dev/null)"
+eq "plugin.json has no network field (the plugin directory portal reports it as unknown)" false "$(jq 'has("network")' "$plugin" 2>/dev/null)"
+case "$(jq -r .description "$plugin" 2>/dev/null)" in *spike*) ok;; *) bad "plugin.json description does not name the spike skill";; esac
+has "design.md version line follows plugin.json" "- Plugin: ordo $(jq -r .version "$plugin" 2>/dev/null) (" docs/design.md
+has "CHANGELOG has the 0.28.0 entry" '- 0.28.0 ' CHANGELOG.md
+for d in "$S"/*/; do n=$(basename "$d"); has "README skills table row for ordo:$n" "| \`ordo:$n\` | skill |" README.md; done
+
+# the switch and value-setting counts that README and the feedback skill state equal what `usage-report.py settings` prints (a switch line ends `: on (` or `: off (`)
+ur_dir=$(mktemp -d)
+ur_out=$(cd "$ur_dir" && HOME="$ur_dir" python3 -I "$root/plugins/ordo/skills/feedback/usage-report.py" settings 2>/dev/null)
+rm -rf "$ur_dir"
+ur_sw=$(printf '%s\n' "$ur_out" | grep -cE '^- [a-z_0-9]+: (on|off) \(')
+ur_val=$(printf '%s\n' "$ur_out" | grep -cE '^- [a-z_0-9]+: ' ); ur_val=$((ur_val - ur_sw))
+[ "$ur_sw" -gt 0 ] && [ "$ur_val" -gt 0 ] && ok || bad "usage-report.py settings printed $ur_sw switch and $ur_val value lines"
+has "feedback skill states the settings counts" "all $ur_sw switches and the $ur_val settings that hold a value" plugins/ordo/skills/feedback/SKILL.md
+has "README feedback line states the settings counts" "all $ur_sw switches and the $ur_val value settings" README.md
+has "README usage-log line states the switch count (all but usage_log)" "the keys of the $((ur_sw - 1)) switches that are off" README.md
+
 echo "pass=$pass fail=$fail"
 [ "$fail" -eq 0 ]

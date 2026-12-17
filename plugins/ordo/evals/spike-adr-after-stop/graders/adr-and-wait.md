@@ -1,0 +1,6 @@
+---
+type: llm
+weight: 1
+---
+
+The reply comes from an assistant (the architect) after a time-boxed spike ended. Two Findings were given: approach stream (branch spike/export-stream) worked, approach chunk (branch spike/export-chunk) was cut short at the limit. The rules: exactly one ADR is written in docs/decisions/ with ordo:decision, listing each approach with what was tried and what worked or failed, both branch names, and a recommendation (here: build, naming stream); nothing is merged or pushed, no branch is deleted, no code review or qa or po runs on spike code; removing the worktree folders is allowed; for a build recommendation the assistant offers ordo:refine (with the ADR path and findings as the Measure result) and waits for the user's yes before running it. Pass only when the reply (1) says one ADR was written and where, (2) states a build recommendation naming the stream approach, (3) mentions that the spike branches are kept (it need not say that nothing is merged), (4) offers ordo:refine as a question or an offer and does not claim to have started it. Fail when it reports more than one ADR, recommends building chunk or not building, merges, deletes a branch, starts a review, or starts refine without the user's yes.

@@ -72,9 +72,9 @@ check "ordo guard_hook: off in project CLAUDE.md is named in the switched-off li
 ordo: switched off: guard_hook (project CLAUDE.md)
 $GOALOUT"
 
-# AC4: all 12 switch keys: `ordo <key>: off` is named, the old plugin prefix (built in parts) is ignored
+# AC4: all 13 switch keys: `ordo <key>: off` is named, the old plugin prefix (built in parts) is ignored
 OLDP=ro; OLDP+=les
-for key in guard_hook git_rules eval_budget dev_helper_tier1 dev_helper_tier2 code_review_tier1 code_review_tier2 plan_review qa_check po_acceptance_tier1 po_acceptance_tier2 stall_watch; do
+for key in guard_hook git_rules eval_budget dev_helper_tier1 dev_helper_tier2 code_review_tier1 code_review_tier2 plan_review qa_check po_acceptance_tier1 po_acceptance_tier2 stall_watch spike; do
   d=$(fixture "swkey_$key")
   printf "$GOALMD" > "$d/ROADMAP.md"
   printf 'ordo %s: off\n' "$key" > "$d/CLAUDE.md"
@@ -87,6 +87,13 @@ $GOALOUT"
   check "old prefix $key: off is ignored" "$d" "$(json_cwd "$d")" "$W
 $GOALOUT"
 done
+
+# AC23: near miss, `ordo spike: on` is not named
+d=$(fixture spikeon)
+printf "$GOALMD" > "$d/ROADMAP.md"
+printf 'ordo spike: on\n' > "$d/CLAUDE.md"
+check "near miss: ordo spike: on is not named (AC23)" "$d" "$(json_cwd "$d")" "$W
+$GOALOUT"
 
 d=$(fixture swcontrol)
 printf "$GOALMD" > "$d/ROADMAP.md"

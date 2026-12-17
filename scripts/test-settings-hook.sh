@@ -57,6 +57,11 @@ for v in 0 +5 0x10 '5 min' 1234567890123456789 ''; do
   notice "positive integer '$v' is invalid" "$(proj "ordo long_run_seconds: $v\n")" \
     "ordo: ignored \"$(printf 'ordo long_run_seconds: %s' "$v" | sed 's/ *$//')\" in the project CLAUDE.md; using 60 (default)"
 done
+for v in 0 4.5 '30 min'; do
+  notice "spike_minutes '$v' is invalid (AC23)" "$(proj "ordo spike_minutes: $v\n")" \
+    "ordo: ignored \"ordo spike_minutes: $v\" in the project CLAUDE.md; using 30 (default)"
+done
+silent "near miss: spike_minutes 45 is valid (AC23)" "$(proj 'ordo spike_minutes: 45\n')"
 glob 'ordo max_parallel: 7\n'
 notice "invalid project line, valid global line: the global value and level" "$(proj '  ordo max_parallel: 2.5\r\n')" \
   'ordo: ignored "ordo max_parallel: 2.5" in the project CLAUDE.md; using 7 (global)'
