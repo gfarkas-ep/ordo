@@ -285,7 +285,8 @@ case "$bullet" in *"ships as $dev_model"*) ok ;; *) bad "workflow Hard bullet na
 eq "plugin.json version" 0.28.0 "$(jq -r .version "$plugin" 2>/dev/null)"
 eq "plugin.json has no network field (the plugin directory portal reports it as unknown)" false "$(jq 'has("network")' "$plugin" 2>/dev/null)"
 case "$(jq -r .description "$plugin" 2>/dev/null)" in *spike*) ok;; *) bad "plugin.json description does not name the spike skill";; esac
-has "design.md version line follows plugin.json" "- Plugin: ordo $(jq -r .version "$plugin" 2>/dev/null) (" docs/design.md
+# docs/ is a working record the public export leaves out (scripts/export-public.sh), so the check runs only where it exists
+[ -f docs/design.md ] && has "design.md version line follows plugin.json" "- Plugin: ordo $(jq -r .version "$plugin" 2>/dev/null) (" docs/design.md
 has "CHANGELOG has the 0.28.0 entry" '- 0.28.0 ' CHANGELOG.md
 for d in "$S"/*/; do n=$(basename "$d"); has "README skills table row for ordo:$n" "| \`ordo:$n\` | skill |" README.md; done
 
