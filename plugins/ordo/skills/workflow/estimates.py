@@ -2,12 +2,15 @@
 """Estimate history (ordo plugin): append one JSON line per finished task to ~/.config/ordo/estimates.jsonl.
 
     python3 -I estimates.py append <difficulty> <tier> <est_rounds> <act_rounds> <est_seconds> <act_seconds>
-                                   <est_tokens> <act_tokens>
+                                   <est_tokens> <act_tokens> [<act_work_seconds>]
 
 Positional values only, each checked: difficulty `normal` or `hard`; tier `1` or `2`; rounds, seconds and tokens
-non-negative integers (at most 12 digits). Anything else is refused: one line on stderr naming the field (never
-the value), exit 2, nothing written, so no text can enter the file. The line holds the fields difficulty, tier,
-est_rounds, act_rounds, est_seconds, act_seconds, est_tokens, act_tokens and time (UTC, ISO, as the usage log's time).
+non-negative integers (at most 12 digits). The optional 9th value, act_work_seconds (working time: wall time minus
+the time spent waiting for the user), is such an integer no greater than act_seconds, or the word `unknown`. Anything
+else, or a count other than 8 or 9 values, is refused: one line on stderr naming the field (never the value), exit 2,
+nothing written, so no text can enter the file. The line holds the fields difficulty, tier, est_rounds, act_rounds,
+est_seconds, act_seconds, est_tokens, act_tokens, act_work_seconds (an integer or the string "unknown"; only when
+the 9th value was given) and time (UTC, ISO, as the usage log's time). Older lines without act_work_seconds are kept.
 
 The caller checks the `ordo usage_log` switch; this script checks nothing about switches.
 
@@ -46,10 +49,10 @@ class Refused(Exception):
 
 def parse(args):
     """The record (without time) for the argument list after `append`, or Refused."""
-    if len(args) != 8:
-        raise Refused("expected 8 values")
+    if len(args) not in (8, 9):
+        raise Refused("expected 8 or 9 values")
     record = {}
-    for (name, kind), value in zip(FIELDS, args):
+    for (name, kind), value in zip(FIELDS, args[:8]):
         if isinstance(kind, set):
             if value not in kind:
                 raise Refused("bad %s" % name)
@@ -58,6 +61,14 @@ def parse(args):
             record[name] = int(value)
         else:
             raise Refused("bad %s" % name)
+    if len(args) == 9:
+        work = args[8]
+        if work == "unknown":
+            record["act_work_seconds"] = work
+        elif INT.fullmatch(work) and int(work) <= record["act_seconds"]:
+            record["act_work_seconds"] = int(work)
+        else:
+            raise Refused("bad act_work_seconds")
     return record
 
 
@@ -113,7 +124,7 @@ def append(record):
 
 def main(argv):
     if len(argv) < 2 or argv[1] != "append":
-        print("estimates: usage: estimates.py append <difficulty> <tier> <rounds est act> <seconds est act> <tokens est act>", file=sys.stderr)
+        print("estimates: usage: estimates.py append <difficulty> <tier> <rounds est act> <seconds est act> <tokens est act> [<act_work_seconds>]", file=sys.stderr)
         return 2
     try:
         record = parse(argv[2:])

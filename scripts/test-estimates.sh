@@ -69,6 +69,14 @@ refuse "one extra value" "" append hard 1 3 4 600 840 200000 310000 1.5
 refuse "too few arguments" "" append hard 1 3 4 600 840 200000
 refuse "no arguments" ""
 refuse "unknown command" "" bogus hard 1 3 4 600 840 200000 310000
+# 9th value act_work_seconds: digits or the word unknown, never above act_seconds; the note names the field
+names() { case "$err" in *"$1"*) ok "refusal note names $1";; *) bad "refusal note does not name $1 (err=[$err])";; esac; }
+refuse "ten values, all digits" "" append hard 1 3 4 600 840 200000 310000 600 600
+refuse "working time empty" "" append hard 1 3 4 600 840 200000 310000 ""; names act_work_seconds
+refuse "working time 13 digits" "" append hard 1 3 4 600 840 200000 310000 1234567890123; names act_work_seconds
+refuse "working time mixed text" "WORK12ab" append hard 1 3 4 600 840 200000 310000 WORK12ab; names act_work_seconds
+refuse "working time UNKNOWN (case)" "" append hard 1 3 4 600 840 200000 310000 UNKNOWN; names act_work_seconds
+refuse "working time above wall time" "" append hard 1 3 4 600 840 200000 310000 841; names act_work_seconds
 
 # ---------------------------------------------------------------- a good line
 fields() { python3 -I -c '
@@ -83,6 +91,18 @@ act_rounds=4 act_seconds=840 act_tokens=310000 difficulty='hard' est_rounds=3 es
 else bad "good line (rc=$rc err=[$err] file=[$(cat "$file" 2>/dev/null)])"; fi
 run "$S" append normal 2 1 1 0 0 0 0
 [ "$(grep -c '' "$file")" = 2 ] && [ "$(tail -1 "$file" | grep -c '"difficulty":"normal"')" = 1 ] && ok "a second append adds a second line, keeps the first" || bad "second append ($(cat "$file"))"
+# 9th value: working time as an int, or the string "unknown"; equal to wall time is allowed
+for w in 840:840 600:600 unknown:"'unknown'"; do
+  newhome; run "$S" "${GOOD[@]}" "${w%%:*}"
+  if [ "$rc" = 0 ] && [ -z "$err" ] && [ "$(fields "$file")" = "time_ok
+act_rounds=4 act_seconds=840 act_tokens=310000 act_work_seconds=${w#*:} difficulty='hard' est_rounds=3 est_seconds=600 est_tokens=200000 tier=1" ]; then ok "working time ${w%%:*}: stored as act_work_seconds=${w#*:}"
+  else bad "working time ${w%%:*} (rc=$rc err=[$err] file=[$(cat "$file" 2>/dev/null)])"; fi
+done
+# an older 8-field line (no working time) survives the prune and rewrite of a 9-value append
+newhome; mkfile; printf '{"difficulty":"normal","tier":1,"est_rounds":1,"act_rounds":2,"est_seconds":60,"act_seconds":90,"est_tokens":5,"act_tokens":6,"time":"%s"}\n' "$(ago 1)" >> "$file"
+old=$(cat "$file"); run "$S" "${GOOD[@]}" 700
+if [ "$rc" = 0 ] && [ -z "$err" ] && [ "$(grep -c '' "$file")" = 2 ] && [ "$(head -1 "$file")" = "$old" ] && [ "$(tail -1 "$file" | grep -c '"act_work_seconds":700')" = 1 ]; then ok "older 8-field line kept as it was beside a 9-value line"
+else bad "older 8-field line (rc=$rc err=[$err] file=[$(cat "$file" 2>/dev/null)])"; fi
 # an older line holding money fields: kept as it was, the new line holds no money
 newhome; mkfile; printf '{"time":"%s","difficulty":"normal","tier":1,"est_money":1.5,"act_money":2.25,"marker":"oldmoney"}\n' "$(ago 1)" >> "$file"
 run "$S" "${GOOD[@]}"

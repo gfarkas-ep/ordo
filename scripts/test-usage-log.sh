@@ -79,7 +79,8 @@ keys = {"skill": ({"time", "kind", "name", "result", "version", "off"}, {"sessio
         "ask": ({"time", "kind", "target", "name", "version", "off"}, {"session", "call"}),
         "call": ({"time", "kind", "target", "name"}, {"session", "call"}),
         "guard": ({"time", "kind", "family"}, {"session"}),
-        "start": ({"time", "kind"}, {"session"}), "end": ({"time", "kind"}, {"session"})}
+        "start": ({"time", "kind"}, {"session"}), "end": ({"time", "kind"}, {"session"}),
+        "settings": ({"time", "kind", "settings"}, {"session"})}
 scripts = {"stall-check", "usage-report"}
 sw = {"guard_hook", "git_rules", "eval_budget", "dev_helper_tier1", "dev_helper_tier2", "code_review_tier1",
       "code_review_tier2", "plan_review", "qa_check", "po_acceptance_tier1", "po_acceptance_tier2", "stall_watch", "spike"}
@@ -110,6 +111,7 @@ for raw in open(log, encoding="utf-8"):
     if "verdict" in o and o["verdict"] not in verdicts: bad.append((n, "verdict"))
     if "via" in o and o["via"] != "monitor": bad.append((n, "via"))
     if "family" in o and o["family"] not in ("rebase", "pull-rebase", "force-push", "rm-recursive"): bad.append((n, "family"))
+    if "settings" in o and not (isinstance(o["settings"], list) and all(isinstance(x, dict) and set(x) == {"key", "level", "value"} and x["level"] in ("project", "global") and re.fullmatch(r"[a-z_]+", str(x["key"])) for x in o["settings"])): bad.append((n, "settings"))
 print("lines=%d bad=%s" % (n, bad))
 sys.exit(1 if bad else 0)
 PY
@@ -236,13 +238,13 @@ want="start $(sha12 sid-one)
 start $(sha12 sid-one)
 start $(sha12 sid-two)
 end $(sha12 sid-two)"
-got=$(jq -r '[.kind,.session]|join(" ")' "$LOG")
+got=$(jq -r 'select(.kind!="settings")|[.kind,.session]|join(" ")' "$LOG")  # settings lines: scripts/test-usage-settings.sh
 [ "$got" = "$want" ] && pass "AC12 startup/clear write start lines (same or new ID), resume/compact/other none, end writes end line" || fail "AC12: [$got]"
 [ "$(sha12 sid-one)" != "$(sha12 sid-two)" ] && ! grep -q 'sid-one\|sid-two' "$LOG" && pass "AC15 code is one-way, differs per ID, the ID is not stored" || fail "AC15"
 reset_log
 fire "$(jq -nc --arg cwd "$proj" '{hook_event_name:"SessionStart",source:"startup",cwd:$cwd}')"
 fire "$(jq -nc --arg cwd "$proj" '{hook_event_name:"SessionEnd",reason:"other",cwd:$cwd,session_id:""}')"
-[ "$(jq -c 'has("session")' "$LOG" | sort -u)" = false ] && [ "$(nlines)" = 2 ] && pass "AC15 no session ID: lines carry no code" || fail "AC15 missing ID"
+[ "$(jq -c 'has("session")' "$LOG" | sort -u)" = false ] && [ "$(nlines)" = 3 ] && pass "AC15 no session ID: lines carry no code" || fail "AC15 missing ID"
 
 # ---- AC14: canaries in every payload key and value never reach the log
 reset_log; clear_switches; cdir="$work/CANARY_PROJECT_q1"; mkdir -p "$cdir"; printf 'ordo usage_log: on\n' > "$cdir/CLAUDE.md"
@@ -762,7 +764,7 @@ chmod 666 "$LOG"; fire "$(skill_payload ordo:tdd)"
 
 # ---- AC19: plain text, one JSON object per line
 reset_log; fire "$(skill_payload ordo:tdd)"; fire "$(start_payload startup)"
-if [ "$(jq -c . "$LOG" | wc -l | tr -d ' ')" = 2 ] && ! LC_ALL=C grep -q '[^[:print:]]' "$LOG"; then pass "AC19 plain text, one JSON object per line"; else fail "AC19"; fi
+if [ "$(jq -c . "$LOG" | wc -l | tr -d ' ')" = 3 ] && ! LC_ALL=C grep -q '[^[:print:]]' "$LOG"; then pass "AC19 plain text, one JSON object per line"; else fail "AC19"; fi
 
 # ---- no .pyc next to the hook (importing guard_bash and goal_context must not write)
 d="$work/nowrite"; mkdir -p "$d/hooks"

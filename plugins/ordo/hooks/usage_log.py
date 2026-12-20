@@ -6,7 +6,9 @@ Off unless a line `ordo usage_log: on` wins (project CLAUDE.md in the payload cw
 guard_bash.py). It is the only switch whose default is off.
 
 Events (see hooks.json), each for the plugin's own skills, agents and scripts only:
-SessionStart startup|clear -> start; SessionEnd -> end;
+SessionStart startup|clear -> start, then a settings line (one {key, level, value} per valid ordo line at the
+project and the global level: the switches, and the value settings of VALUE_KEYS read with settings_check.py's
+rules, domain_skills as a list of names, written only when every name has the SKILL_NAME form); SessionEnd -> end;
 PreToolUse Skill|Agent|Bash|Monitor -> call line; PermissionRequest -> ask line; PermissionDenied -> a line with
 result denied (kind skill, agent or script); PostToolUse and PostToolUseFailure of a Skill or an own
 script (Bash or Monitor) -> skill or script line with result ok, failed or aborted (is_interrupt true); a Monitor
@@ -21,7 +23,8 @@ Fields written, nothing else: time (UTC), kind, name, target (call and ask lines
 script), result (ok, failed, aborted or denied), version, off (switch keys that are off), session,
 call, agent (one-way codes: first 12 hex of sha256; the call code is made from session ID, tool
 name and the sorted tool input; none of the IDs or inputs is written), round (at most 3 digits),
-verdict (one allowed word of code-reviewer, qa or po), family on guard lines and via (only the word monitor, on script lines).
+verdict (one allowed word of code-reviewer, qa or po), family on guard lines, via (only the word monitor, on script lines)
+and settings (on settings lines).
 Names are written only when they are on the plugin's own skill, agent or script list. Never written:
 error text, reason, is_interrupt, permission suggestions, prompt or reply text, commands, arguments, paths.
 
@@ -44,7 +47,7 @@ import stat
 import sys
 import time
 
-sys.dont_write_bytecode = True  # importing guard_bash and goal_context must not write a .pyc
+sys.dont_write_bytecode = True  # importing guard_bash, goal_context and settings_check must not write a .pyc
 
 EVENTS = ("SessionStart", "SessionEnd", "PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest",
           "PermissionDenied", "SubagentStart", "SubagentStop")
@@ -66,6 +69,12 @@ ROUND = re.compile(r"\bRound (\d+)\b")
 LEAD = r"(?:#{1,6}[ \t]+)?(?:\*\*)?(?:Verdict(?:\*\*)?:(?:\*\*)?[ \t]*(?:\*\*)?)?"
 VERDICTS = {"code-reviewer": ("APPROVED", "CHANGES"), "qa": ("PASS", "FAIL"),
             "po": ("ACCEPTED", "REJECTED", "ESCALATE")}
+# the value settings a settings line records, read with the rules of settings_check.py; any other key is never written
+VALUE_KEYS = ("watch_check_minutes", "watch_report_minutes", "long_run_seconds", "max_parallel", "max_parallel_tests",
+              "reader_threshold_tokens", "reader_threshold_files", "reader_cap_tokens", "reader_cap_files",
+              "addon_max_lines", "spike_minutes", "watch_check_by", "addon_scope", "project_type", "domain_skills")
+# a domain_skills name is written only in this form; one name off it drops that level's whole entry
+SKILL_NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}(?::[a-z0-9][a-z0-9_-]{0,63})?")
 
 
 def plugin_root():
@@ -343,6 +352,38 @@ def add_common(record, levels, switch_value):
     record["off"] = [k for k in SWITCH_KEYS if winning(levels, k, switch_value) == "off"]
 
 
+def settings_entries(data, switch_value):
+    """{key, level, value} for every valid ordo line of a key on the list, project level first: the switches (and
+    usage_log) read with switch_value, the VALUE_KEYS with settings_check.scan (project_type at project level only)."""
+    from goal_context import SWITCH_KEYS
+    from settings_check import KEYS, PROJECT_ONLY, read_lines, scan
+    levels = []
+    cwd = data.get("cwd")
+    if isinstance(cwd, str) and os.path.isabs(cwd):
+        levels.append(("project", os.path.join(cwd, "CLAUDE.md")))
+    home = os.environ.get("HOME", "")
+    if home:
+        levels.append(("global", os.path.join(home, ".claude", "CLAUDE.md")))
+    entries = []
+    for level, path in levels:
+        for key in SWITCH_KEYS + ("usage_log",):
+            value = switch_value(path, key)
+            if value:
+                entries.append({"key": key, "level": level, "value": value})
+        keys = [k for k in VALUE_KEYS if k in KEYS and (level == "project" or k not in PROJECT_ONLY)]
+        valid = scan(read_lines(path), keys)[0]
+        for key in keys:
+            if key not in valid:
+                continue
+            value = valid[key]
+            if key == "domain_skills":
+                value = [n.strip() for n in value.split(",")]
+                if not all(SKILL_NAME.fullmatch(n) for n in value):
+                    continue
+            entries.append({"key": key, "level": level, "value": value})
+    return entries
+
+
 def outcome(data, event):
     """PostToolUse: ok (a Skill call only when tool_response.success is true, else failed); PostToolUseFailure:
     aborted when is_interrupt is true, else failed."""
@@ -430,6 +471,11 @@ def handle(data):
         if code and record["kind"] in ("skill", "agent", "script", "ask", "call", "launch"):
             record["call"] = code
     append_line(record)
+    if record["kind"] == "start":
+        line = {"time": record["time"], "kind": "settings", "settings": settings_entries(data, switch_value)}
+        if session:
+            line["session"] = session
+        append_line(line)
 
 
 def main():

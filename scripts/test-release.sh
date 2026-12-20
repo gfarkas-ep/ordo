@@ -282,12 +282,15 @@ bullet="$(grep -F -- '- **Hard with a dev step**' plugins/ordo/skills/workflow/e
 case "$bullet" in *"ships as $dev_model"*) ok ;; *) bad "workflow Hard bullet names dev.md model '$dev_model' (ships as ...)" ;; esac
 
 # --- item 21 T4: release 0.28.0 (a manifest a program reads, and the rows and counts a person adds up; pins catch a missing row or count, not wrong prose) ---
-eq "plugin.json version" 0.28.0 "$(jq -r .version "$plugin" 2>/dev/null)"
+# the version is checked against the other files, never against a number typed here (a typed pin passes a forgotten bump)
+v=$(jq -r .version "$plugin" 2>/dev/null)
+case "$v" in [0-9]*.[0-9]*.[0-9]*) case "$v" in *[!0-9.]*) bad "plugin.json version is x.y.z (got '$v')";; *) ok;; esac;; *) bad "plugin.json version is x.y.z (got '$v')";; esac
+first=$(grep -m1 -oE '^- [0-9]+\.[0-9]+\.[0-9]+ ' CHANGELOG.md | sed 's/^- //; s/ $//')
+eq "newest CHANGELOG entry is the plugin.json version" "$v" "$first"
 eq "plugin.json has no network field (the plugin directory portal reports it as unknown)" false "$(jq 'has("network")' "$plugin" 2>/dev/null)"
 case "$(jq -r .description "$plugin" 2>/dev/null)" in *spike*) ok;; *) bad "plugin.json description does not name the spike skill";; esac
-# docs/ is a working record the public export leaves out (scripts/export-public.sh), so the check runs only where it exists
+# docs/ is a working record the public copy leaves out, so the check runs only where it exists
 [ -f docs/design.md ] && has "design.md version line follows plugin.json" "- Plugin: ordo $(jq -r .version "$plugin" 2>/dev/null) (" docs/design.md
-has "CHANGELOG has the 0.28.0 entry" '- 0.28.0 ' CHANGELOG.md
 for d in "$S"/*/; do n=$(basename "$d"); has "README skills table row for ordo:$n" "| \`ordo:$n\` | skill |" README.md; done
 
 # the switch and value-setting counts that README and the feedback skill state equal what `usage-report.py settings` prints (a switch line ends `: on (` or `: off (`)
