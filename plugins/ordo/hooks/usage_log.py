@@ -70,9 +70,9 @@ LEAD = r"(?:#{1,6}[ \t]+)?(?:\*\*)?(?:Verdict(?:\*\*)?:(?:\*\*)?[ \t]*(?:\*\*)?)
 VERDICTS = {"code-reviewer": ("APPROVED", "CHANGES"), "qa": ("PASS", "FAIL"),
             "po": ("ACCEPTED", "REJECTED", "ESCALATE")}
 # the value settings a settings line records, read with the rules of settings_check.py; any other key is never written
-VALUE_KEYS = ("watch_check_minutes", "watch_report_minutes", "long_run_seconds", "max_parallel", "max_parallel_tests",
+VALUE_KEYS = ("watch_check_minutes", "long_run_seconds", "max_parallel", "max_parallel_tests",
               "reader_threshold_tokens", "reader_threshold_files", "reader_cap_tokens", "reader_cap_files",
-              "addon_max_lines", "spike_minutes", "watch_check_by", "addon_scope", "project_type", "domain_skills")
+              "addon_max_lines", "spike_minutes", "addon_scope", "project_type", "domain_skills")
 # a domain_skills name is written only in this form; one name off it drops that level's whole entry
 SKILL_NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}(?::[a-z0-9][a-z0-9_-]{0,63})?")
 

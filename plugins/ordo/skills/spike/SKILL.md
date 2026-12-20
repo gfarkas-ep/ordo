@@ -37,20 +37,20 @@ Before showing it, run `git check-ignore -q .claude/worktrees/`; when that folde
 ## 2. Start
 
 - Work out the deadline once: read the clock with `date`, add the minutes, write the absolute clock time (with the date) in every brief. Note it for yourself.
-- Arm the deadline wake: the stall watch only wakes you on a `suspect:` or `report:` line, never at a clock time, so start a one-shot Monitor `sleep <seconds to the deadline>; echo deadline` (when the wait is longer than the Monitor's maximum timeout, arm for the maximum and re-arm when it ends). Without a Monitor tool, or with `watch_check_by: model`, use a one-shot session schedule at the deadline instead.
+- Arm the deadline wake: nothing else wakes you at a clock time, so start a one-shot Monitor `sleep <seconds to the deadline>; echo deadline` (when the wait is longer than the Monitor's maximum timeout, arm for the maximum and re-arm when it ends). Without a Monitor tool, use a one-shot session schedule at the deadline instead.
 - Create every worktree yourself, before the first dev: `git worktree add <path> -b spike/<slug>-<approach> <the main checkout's branch>`. Do not use the Agent tool's own worktree option. The main checkout's files, index and branch stay as they are.
 - A worktree cannot be created: say so in one line, then run those approaches one after another in new worktrees. Never in the main checkout and never silently. When a creation fails a second time, stop and tell the user. This replaces the fallback in the Parallel work rule of `ordo:workflow` for spikes.
-- Dispatch one `ordo:dev` per approach in the background, each with its watch (`<the workflow skill's base directory>/watch.md`, read it first). Parallel unless the proposal said sequential: start them together in one reply; they count within `max_parallel`, and an approach beyond the cap starts when a running helper finishes, with the same deadline. Sequential: one after another.
+- Dispatch one `ordo:dev` per approach in the background (`<the workflow skill's base directory>/watch.md`, read it first; ordo starts no watch for a dev). Parallel unless the proposal said sequential: start them together in one reply; they count within `max_parallel`, and an approach beyond the cap starts when a running helper finishes, with the same deadline. Sequential: one after another.
 - Each brief carries: the current goal line, `Mode: spike`, the question, the approach, the worktree path, the branch, the deadline as an absolute clock time, "no tests", "edit only in the worktree, commit on the branch, never push, never rebase", the four shell rules of `ordo:workflow`, and the Domain skills line when one fits. A dev that needs a paid or long eval or benchmark run starts none: it reports what it needs.
 
 ## 3. The deadline
 
 The clock keeps running while the user is asked something.
 
-- On the `deadline` wake, tell each dev that has not handed back to commit and report at once, and arm a second one-shot wake `watch_check_minutes` (default 5) later: Monitor `sleep <seconds>; echo stop-check`, or a one-shot session schedule in model mode.
-- On the `stop-check` wake, stop any dev still running. Ask the user nothing: the yes to the spike covers this stop, so the rule in `watch.md` to ask first does not apply to a spike dev past the limit. Its uncommitted work is lost; what it committed stays on its branch.
+- On the `deadline` wake, tell each dev that has not handed back to commit and report at once, and arm a second one-shot wake `watch_check_minutes` (default 5) later: Monitor `sleep <seconds>; echo stop-check`, or a one-shot session schedule without a Monitor tool.
+- On the `stop-check` wake, stop any dev still running. Ask the user nothing: the yes to the spike covers this stop of a spike dev past the limit. Its uncommitted work is lost; what it committed stays on its branch.
 - When every dev has handed back before a wake fires, stop the pending wakes (the Monitor or the schedule).
-- A stall before the deadline follows `watch.md` as for any helper.
+- A dev that stalls before the deadline is ended by the native subagent stall timeout, as any helper (`watch.md`); its notice arrives on its own.
 - A paid or long eval or benchmark run a spike needs: write the plan with `ordo:eval-plan` and wait for the user's explicit yes, as outside a spike.
 
 ## 4. Close

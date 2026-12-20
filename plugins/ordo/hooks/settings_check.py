@@ -10,11 +10,17 @@ first), one line:
 
   ordo: ignored "<line>" in the project CLAUDE.md|global CLAUDE.md; using <value> (<level>)
 
-where <value> and <level> (project, global or default) are what the key resolves to. All lines go out as one
-JSON object: {"systemMessage": <lines>, "hookSpecificOutput": {"hookEventName": "SessionStart",
-"additionalContext": <lines>}}. No invalid line: nothing is printed.
+where <value> and <level> (project, global or default) are what the key resolves to. Then, when a stripped line of
+either file starts with `ordo <key>:` for a key in REMOVED (any value, valid or not), one more line names each such
+key once per level, project first:
 
-Checked keys: the positive-integer keys, watch_check_by, addon_scope, project_type (project file only: a
+  ordo: removed settings, delete these lines: <key> (<level>), ...
+
+A removed key is never reported as ignored. All lines go out as one
+JSON object: {"systemMessage": <lines>, "hookSpecificOutput": {"hookEventName": "SessionStart",
+"additionalContext": <lines>}}. No invalid line and no removed key: nothing is printed.
+
+Checked keys: the positive-integer keys, addon_scope, project_type (project file only: a
 global line is ignored and never reported) and domain_skills (a list: comma-separated names, space allowed
 after the colon and around a comma; an empty list, an empty name or a name with a space is invalid, as in
 usage-report.py's setting_value). Free-text keys (project_type_goal and any other) are never reported. A file
@@ -33,17 +39,17 @@ MAX_FILE = 1 << 20
 POSITIVE = re.compile(r"[0-9]{1,18}")
 # key -> (valid(value) -> bool, default shown when no level has a valid line)
 KEYS = {key: (lambda v: bool(POSITIVE.fullmatch(v)) and int(v) > 0, default) for key, default in (
-    ("watch_check_minutes", "5"), ("watch_report_minutes", "10"), ("long_run_seconds", "60"),
+    ("watch_check_minutes", "5"), ("long_run_seconds", "60"),
     ("max_parallel", "3"), ("max_parallel_tests", str(os.cpu_count() or 1)),
     ("reader_threshold_tokens", "200000"), ("reader_threshold_files", "10"),
     ("reader_cap_tokens", "80000"), ("reader_cap_files", "10"), ("addon_max_lines", "40"),
     ("spike_minutes", "30"))}
-KEYS["watch_check_by"] = (lambda v: v in ("script", "model"), "script")
 KEYS["addon_scope"] = (lambda v: v in ("global", "project", "ask"), "global")
 KEYS["project_type"] = (lambda v: v in ("long_lived", "prototype"), "none")
 KEYS["domain_skills"] = (lambda v: all(re.fullmatch(r"[^\s,]+", n.strip()) for n in v.split(",")), "none")
 PROJECT_ONLY = ("project_type",)
 LIST_KEYS = ("domain_skills",)  # the value is the rest of the line, not one word
+REMOVED = ("watch_report_minutes", "watch_check_by")  # removed in 0.30.0: named at session start, never checked
 
 
 def project_dir():
@@ -95,10 +101,12 @@ def notices(proj):
     home = os.environ.get("HOME", "")
     if home and os.path.isabs(home):
         levels.append(("global", os.path.join(home, ".claude", "CLAUDE.md")))
-    scanned = []
+    scanned, removed = [], []
     for level, path in levels:
+        lines = read_lines(path)
         keys = [k for k in KEYS if level == "project" or k not in PROJECT_ONLY]
-        scanned.append((level,) + scan(read_lines(path), keys))
+        scanned.append((level,) + scan(lines, keys))
+        removed += ["%s (%s)" % (k, level) for k in REMOVED if any(ln.startswith("ordo %s:" % k) for ln in lines)]
     out = []
     for level, _, invalid in scanned:
         for key, line in invalid:
@@ -108,6 +116,8 @@ def notices(proj):
                     value, where = valid[key], lv
                     break
             out.append('ordo: ignored "%s" in the %s CLAUDE.md; using %s (%s)' % (line, level, value, where))
+    if removed:
+        out.append("ordo: removed settings, delete these lines: " + ", ".join(removed))
     return out
 
 

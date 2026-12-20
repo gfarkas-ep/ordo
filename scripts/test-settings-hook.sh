@@ -73,18 +73,58 @@ notice "invalid global line, valid project line: the project value" "$(proj 'ord
 glob_none
 notice "invalid line before a valid one in the same file: the valid one is used" "$(proj 'ordo max_parallel: x\nordo max_parallel: 4\n')" \
   'ordo: ignored "ordo max_parallel: x" in the project CLAUDE.md; using 4 (project)'
-notice "invalid enum" "$(proj 'ordo watch_check_by: shell\n')" \
-  'ordo: ignored "ordo watch_check_by: shell" in the project CLAUDE.md; using script (default)'
 notice "invalid project_type in the project file" "$(proj 'ordo project_type: long-lived\n')" \
   'ordo: ignored "ordo project_type: long-lived" in the project CLAUDE.md; using none (default)'
 cores=$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu)
 notice "max_parallel_tests falls back to the CPU core count" "$(proj 'ordo max_parallel_tests: four\n')" \
   "ordo: ignored \"ordo max_parallel_tests: four\" in the project CLAUDE.md; using $cores (default)"
 glob 'ordo reader_cap_files: 0\n'
-notice "two invalid lines: project first, then global, one line each" "$(proj 'ordo addon_max_lines: 40 lines\nordo watch_report_minutes: -1\n')" \
+notice "two invalid lines: project first, then global, one line each" "$(proj 'ordo addon_max_lines: 40 lines\nordo long_run_seconds: -1\n')" \
   'ordo: ignored "ordo addon_max_lines: 40 lines" in the project CLAUDE.md; using 40 (default)
-ordo: ignored "ordo watch_report_minutes: -1" in the project CLAUDE.md; using 10 (default)
+ordo: ignored "ordo long_run_seconds: -1" in the project CLAUDE.md; using 60 (default)
 ordo: ignored "ordo reader_cap_files: 0" in the global CLAUDE.md; using 10 (default)'
+glob_none
+
+# removed settings (item 32 AC11): each removed key still present is named once per level in one line, whatever its value
+RM='ordo: removed settings, delete these lines:'
+glob 'ordo watch_report_minutes: 10\n'
+notice "removed key in the global file only" "$(proj 'no setting here\n')" "$RM watch_report_minutes (global)"
+glob_none
+notice "removed key in the project file only" "$(proj 'ordo watch_check_by: model\n')" "$RM watch_check_by (project)"
+glob 'ordo watch_check_by: model\nordo watch_check_by: script\n'
+notice "removed keys at both levels: project first, each key once per level" "$(proj 'ordo watch_check_by: script\nordo watch_report_minutes: 10\n')" \
+  "$RM watch_report_minutes (project), watch_check_by (project), watch_check_by (global)"
+glob_none
+notice "an invalid value of a removed key: named as removed, not reported as ignored" "$(proj 'ordo watch_report_minutes: -1\nordo watch_check_by:\n')" \
+  "$RM watch_report_minutes (project), watch_check_by (project)"
+notice "a removed key next to valid and invalid kept keys in the same file" "$(proj 'ordo watch_check_minutes: 7\nordo watch_check_by: model\nordo max_parallel: x\nordo long_run_seconds: 90\n')" \
+  "ordo: ignored \"ordo max_parallel: x\" in the project CLAUDE.md; using 3 (default)
+$RM watch_check_by (project)"
+glob 'ordo watch_check_minutes: 9\n'
+silent "near miss: the kept watch_check_minutes raises no notice at either level" "$(proj 'ordo watch_check_minutes: 7\n')"
+glob_none
+silent "near miss: a bullet, an upper-case key or a longer key is not a removed-setting line" "$(proj '- ordo watch_check_by: model\nordo Watch_check_by: model\nordo watch_check_by_x: 1\nordo watch_report_minutes_old: 10\n')"
+
+# the accepted value keys are the keys accepted before item 32 minus the two removed ones. BEFORE is the KEYS list of
+# settings_check.py at commit b447af4; where that commit is in the history, it is also read from there and compared.
+BEFORE="watch_check_minutes watch_report_minutes long_run_seconds max_parallel max_parallel_tests reader_threshold_tokens reader_threshold_files reader_cap_tokens reader_cap_files addon_max_lines spike_minutes watch_check_by addon_scope project_type domain_skills"
+REMOVED="watch_report_minutes watch_check_by"
+if git -C "$root" cat-file -e b447af4:plugins/ordo/hooks/settings_check.py 2>/dev/null; then
+  mkdir -p "$work/base"; git -C "$root" show b447af4:plugins/ordo/hooks/settings_check.py > "$work/base/settings_check.py"
+  base=$(cd "$work/base" && python3 -c 'import sys; sys.dont_write_bytecode = True; import settings_check; print(" ".join(settings_check.KEYS))')
+  [ "$base" = "$BEFORE" ] && ok || bad "BEFORE differs from the KEYS of b447af4: [$base]"
+fi
+for k in $BEFORE; do
+  run "$(proj "ordo $k: bad value\n")"; sm=$(jq -r '.systemMessage' <<<"$out" 2>/dev/null)
+  case " $REMOVED " in
+    *" $k "*) [ "$sm" = "$RM $k (project)" ] && ok || bad "removed key $k: [$sm]";;
+    *) case "$sm" in "ordo: ignored \"ordo $k: bad value\" in the project CLAUDE.md; using "*) ok;; *) bad "kept key $k is no longer checked: [$sm]";; esac;;
+  esac
+done
+want_keys=
+for k in $BEFORE; do case " $REMOVED " in *" $k "*) ;; *) want_keys="$want_keys$k ";; esac; done
+got_keys=$(cd "$(dirname "$hook")" && python3 -c 'import sys; sys.dont_write_bytecode = True; import settings_check; print(" ".join(settings_check.KEYS), end=" ")')
+[ "$got_keys" = "$want_keys" ] && ok || bad "KEYS: want [$want_keys] got [$got_keys]"
 glob_none
 notice "invalid addon_scope: default used" "$(proj 'ordo addon_scope: everywhere\n')" \
   'ordo: ignored "ordo addon_scope: everywhere" in the project CLAUDE.md; using global (default)'
@@ -100,7 +140,7 @@ notice "invalid project domain_skills, valid global list: the global list and le
 glob_none
 
 # no notice
-silent "valid lines of every checked kind" "$(proj 'ordo watch_check_minutes: 7\nordo max_parallel_tests: 007\nordo watch_check_by: model\nordo project_type: prototype\nordo reader_threshold_tokens: 999999999999999999\nordo addon_scope: ask\nordo domain_skills: acme:pci-rules, error-messages\n')"
+silent "valid lines of every checked kind" "$(proj 'ordo watch_check_minutes: 7\nordo max_parallel_tests: 007\nordo project_type: prototype\nordo reader_threshold_tokens: 999999999999999999\nordo addon_scope: ask\nordo domain_skills: acme:pci-rules, error-messages\n')"
 silent "free-text keys are never reported" "$(proj 'ordo project_type_goal: anything\nordo some_future_key: 4.5\n')"
 silent "a leftover token_price line is an unknown key: never reported" "$(proj 'ordo token_price_sonnet: abc\nordo token_price_opus: $15\n')"
 silent "prose, bullets, upper case and switch lines are not setting lines" "$(proj '- ordo max_parallel: 2.5\nset ordo max_parallel: 2.5\nordo Max_parallel: 2.5\nordo qa_check: maybe\n')"

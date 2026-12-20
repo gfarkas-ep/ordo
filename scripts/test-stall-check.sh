@@ -216,37 +216,8 @@ want "empty ps: check failed line" '^suspect: check failed: ps returned nothing'
 out=$(sh "$S" --transcript "$t" --check 1 --max-checks 1 --root 999999 2>"$work/err")
 want "root process not found: check failed line" '^suspect: check failed: root process 999999 not found'
 
-# T1b: --report, --next-report, --pid, signals, entry shortening, narrow watcher exclusion
-nreports() { printf '%s\n' "$out" | grep -c '^report:'; }
-t=$work/t20; echo hi > "$t"; f=$work/f20; echo a > "$f"
-# shellcheck disable=SC2064  # $KILL holds the loop text; expanding it at set time is intended, the trap runs that text
-out=$( trap "$KILL" EXIT; sh -c 'echo $PPID' >"$work/me"; me=$(cat "$work/me"); sleep 31 | cat >/dev/null & sleep 0.3
-  sh "$S" --transcript "$t" --check 1 --report 2 --max-checks 4 --root "$me" --file "$f" --pattern 'sleep 3' 2>"$work/err" )
-want "report: line with its fields at the report interval" '^report: transcript=3 \(\+0 since last report\); child CPU \+0\.00s; files: .*/f20=2; pattern: found; idle: .*[0-9] cat( |$)'
-[ "$(nreports)" = 1 ] && ok "report: one report in 4 checks at report 2, check 1" || bad "report: expected 1 report (stdout: [$out])"
-# shellcheck disable=SC2064  # $KILL holds the loop text; expanding it at set time is intended, the trap runs that text
-out=$( trap "$KILL" EXIT; sh -c 'echo $PPID' >"$work/me"; me=$(cat "$work/me"); sleep 31 | cat >/dev/null & sleep 0.3
-  sh "$S" --transcript "$t" --check 1 --report 2 --max-checks 4 --root "$me" 2>"$work/err" )
-want "report: no --file and no --pattern: files none, no pattern field" '^report: .*; files: none; idle: '
-nowant "report: no pattern field without --pattern" 'pattern:'
-t=$work/t21; echo hi > "$t"; grow "$t"
-# shellcheck disable=SC2064  # $KILL holds the loop text; expanding it at set time is intended, the trap runs that text
-out=$( trap "$KILL" EXIT; sh -c 'echo $PPID' >"$work/me"; me=$(cat "$work/me"); yes >/dev/null & sleep 0.3
-  sh "$S" --transcript "$t" --check 1 --report 2 --max-checks 3 --root "$me" 2>"$work/err" ); stopgrow
-want "report: growth delta and child CPU gained" '^report: transcript=[0-9]+ \(\+[1-9][0-9]* since last report\); child CPU \+[1-9]\.[0-9]{2}s'
-t=$work/t20
-# shellcheck disable=SC2064  # $KILL holds the loop text; expanding it at set time is intended, the trap runs that text
-out=$( trap "$KILL" EXIT; sh -c 'echo $PPID' >"$work/me"; me=$(cat "$work/me"); sleep 31 | cat >/dev/null & sleep 0.3
-  sh "$S" --transcript "$t" --check 2 --report 1 --max-checks 3 --root "$me" 2>"$work/err" )
-[ "$(nreports)" = 2 ] && ok "report: check 2 s > report 1 s: one report per check" || bad "report: expected 2 reports (stdout: [$out])"
-# shellcheck disable=SC2064  # $KILL holds the loop text; expanding it at set time is intended, the trap runs that text
-out=$( trap "$KILL" EXIT; sh -c 'echo $PPID' >"$work/me"; me=$(cat "$work/me"); sleep 31 | cat >/dev/null & sleep 0.3
-  sh "$S" --transcript "$t" --check 1 --report 5 --next-report 2 --max-checks 4 --root "$me" 2>"$work/err" )
-[ "$(nreports)" = 1 ] && ok "--next-report 2 shifts the first report before --report 5" || bad "--next-report: expected 1 report (stdout: [$out])"
-# shellcheck disable=SC2064  # $KILL holds the loop text; expanding it at set time is intended, the trap runs that text
-out=$( trap "$KILL" EXIT; sh -c 'echo $PPID' >"$work/me"; me=$(cat "$work/me"); sleep 31 | cat >/dev/null & sleep 0.3
-  sh "$S" --transcript "$t" --check 1 --max-checks 4 --root "$me" 2>"$work/err" )
-[ "$(nreports)" = 0 ] && ok "no --report: no report line" || bad "no --report: report printed (stdout: [$out])"
+# T1b: --pid, signals, entry shortening, narrow watcher exclusion
+t=$work/t20; echo hi > "$t"
 
 # --pid: ended process exits 0 with no output; live process keeps the checks going
 sh -c 'exit 0' & p=$!; wait $p
@@ -318,14 +289,13 @@ out=$( trap "$KILL" EXIT; sh -c 'echo $PPID' >"$work/me"; me=$(cat "$work/me"); 
 want "colon-prefixed sibling watcher: the idle cat is still listed" '^suspect: .*idle: .*[0-9] cat( |$)'
 nowant "colon-prefixed sibling watcher: its wrapper is not listed" 'stall-check|sh -c :'
 
-runrc --transcript "$t" --check 1 --max-checks 2 --next-report 2; rc=$?
-[ "$rc" = 2 ] && [ "$(wc -l < "$work/o" | tr -d ' ')" = 1 ] && ok "--next-report without --report: exit 2, one stderr line" || bad "--next-report alone: rc=$rc output [$(cat "$work/o")]"
-
 # argument validation (T1b)
-runrc --transcript "$t" --check 1 --max-checks 2 --report abc; [ $? = 2 ] && ok "--report abc: exit 2" || bad "--report abc: not exit 2"
-runrc --transcript "$t" --check 1 --max-checks 2 --report 0; [ $? = 2 ] && ok "--report 0: exit 2" || bad "--report 0: not exit 2"
-runrc --transcript "$t" --check 1 --max-checks 2 --report 2 --next-report abc; [ $? = 2 ] && ok "--next-report abc: exit 2" || bad "--next-report abc: not exit 2"
 runrc --transcript "$t" --check 1 --max-checks 2 --pid abc; [ $? = 2 ] && ok "--pid abc: exit 2" || bad "--pid abc: not exit 2"
+# removed flags: --report and --next-report are refused as unknown arguments
+for flag in --report --next-report; do
+  runrc --transcript "$t" --check 1 --max-checks 2 $flag 60; rc=$?
+  [ "$rc" = 2 ] && grep -qx "stall-check: unknown argument $flag" "$work/o" && ok "$flag is refused as unknown: exit 2" || bad "$flag: rc=$rc output [$(cat "$work/o")]"
+done
 
 # source greps: portable, no writes, no network, no model names
 src=$(cat "$S" 2>/dev/null)

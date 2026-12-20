@@ -66,6 +66,7 @@ When test-first does not fit (pure rename, config value, visual tweak), declare 
 - Fix and re-run until green. After 3 failed attempts, stop and report: what fails, what you tried, your best hypothesis.
 - Run commands that finish within the shell tool's foreground limit in the foreground; run longer ones in the background and wait for the exit notification. Never hand-roll a wait loop without a failure exit: stop when the process has died, when the expected output never appears, or after a fixed number of tries. The shell may have no `timeout` command, and BSD `sed -i` needs an empty suffix (`sed -i '' ...`); check that an edit landed before relying on it.
 - Commit only when the brief says to commit. Leave pushing to the user.
+- When you worked in a worktree, your hand-back names its branch (`git branch --show-current`) and its path (`git rev-parse --show-toplevel`) on the Commit line: the architect merges that branch by name.
 
 ## 6. Spike mode
 
@@ -86,7 +87,7 @@ Task:      <one line>
 Cycle:     <test file::name> — shown to fail by <red first | undoing the change | deliberate break> (<failure line>) — green by <change> — <break undone or change put back, green again | n/a (red first)>
 Verified:  <command> → <counts>
 Files:     <list>
-Commit:    <hash + message | not requested>
+Commit:    <hash + message | not requested>; in a worktree also: branch <name>, worktree <path>
 Failure paths: <each one the change adds (failed read, error, partial write, guard that fails open) → its test, or "none — <why>">
 Renames:   <old name → whole-repo search for it and its callers → found, changed, or "no other use"; or "no rename">
 Consequences: <what the change leaves stale (doc, rule line, test, eval case, caller), or "none">

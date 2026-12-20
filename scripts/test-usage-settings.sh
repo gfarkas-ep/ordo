@@ -74,8 +74,26 @@ reset_log; clear_files
 set_proj 'ordo usage_log: on\nordo spike_minutes: 007\nordo watch_check_by: model\nordo addon_scope: project\nordo project_type: long_lived\nordo domain_skills: frontend-design, anthropic-skills:pdf ,x_y\n'
 set_global 'ordo addon_scope: ask\nordo project_type: prototype\nordo reader_cap_tokens: 123456789012345678\n'
 fire clear
-case_eq "integer normalised, enums, project_type project only, domain_skills as a list of names" \
-  "[$(e usage_log project on),$(e spike_minutes project 7),$(e watch_check_by project model),$(e addon_scope project project),$(e project_type project long_lived),{\"key\":\"domain_skills\",\"level\":\"project\",\"value\":[\"frontend-design\",\"anthropic-skills:pdf\",\"x_y\"]},$(e reader_cap_tokens global 123456789012345678),$(e addon_scope global ask)]"
+case_eq "integer normalised, enums, project_type project only, domain_skills as a list of names; removed watch_check_by not logged" \
+  "[$(e usage_log project on),$(e spike_minutes project 7),$(e addon_scope project project),$(e project_type project long_lived),{\"key\":\"domain_skills\",\"level\":\"project\",\"value\":[\"frontend-design\",\"anthropic-skills:pdf\",\"x_y\"]},$(e reader_cap_tokens global 123456789012345678),$(e addon_scope global ask)]"
+
+# ---- the logged value keys are the value settings before item 32 (settings_check.py KEYS at commit b447af4) minus the
+# two removed ones: a valid line of every one of them, at both levels, logs exactly those keys
+BEFORE="watch_check_minutes watch_report_minutes long_run_seconds max_parallel max_parallel_tests reader_threshold_tokens reader_threshold_files reader_cap_tokens reader_cap_files addon_max_lines spike_minutes watch_check_by addon_scope project_type domain_skills"
+reset_log; clear_files
+lines=
+for k in $BEFORE; do
+  case $k in addon_scope) v=project;; project_type) v=prototype;; domain_skills) v=a-b;; watch_check_by) v=model;; *) v=7;; esac
+  lines="${lines}ordo $k: $v\n"
+done
+set_proj "ordo usage_log: on\n$lines"; set_global "$lines"
+fire startup
+want=$(for k in $BEFORE; do printf '%s\n' "$k"; done | grep -vxE 'watch_report_minutes|watch_check_by' | sort | tr '\n' ' ')
+got_p=$(settings_of | jq -r '.[] | select(.level=="project" and .key!="usage_log") | .key' | sort | tr '\n' ' ')
+got_g=$(settings_of | jq -r '.[] | select(.level=="global") | .key' | sort | tr '\n' ' ')
+want_g=$(printf '%s' "$want" | tr ' ' '\n' | grep -vx project_type | tr '\n' ' ')
+if quiet && [ "$got_p" = "$want" ] && [ "$got_g" = "$want_g" ]; then pass "logged value keys: the earlier list minus watch_report_minutes and watch_check_by, at both levels"
+else fail "logged value keys: want [$want] / [$want_g] got [$got_p] / [$got_g]"; fi
 
 # ---- invalid lines skipped; the last valid line in a file wins
 reset_log; clear_files

@@ -1,19 +1,15 @@
 #!/bin/sh
-# Stall check for a background helper. Read-only: lists processes and reads file sizes; writes no file, makes no network call, kills nothing.
-# Usage: stall-check.sh --transcript PATH --check SECONDS [--file PATH]... [--pattern TEXT] [--root PID] [--max-checks N]
-#                       [--report SECONDS] [--next-report SECONDS] [--pid PID]
+# Stall check for a long background shell command. Read-only: lists processes and reads file sizes; writes no file, makes no network call, kills nothing.
+# Usage: stall-check.sh --transcript PATH --check SECONDS [--file PATH]... [--pattern TEXT] [--root PID] [--max-checks N] [--pid PID]
 #   --root       the session process (positive integer); default: the first ancestor that is not a shell (the Monitor tool starts the script inside a shell wrapper).
 #   --pattern    plain text, matched literally against every process command line (no regex, no quoting of special characters).
 #   --max-checks stop after N checks (the first one is the baseline); default: loop until the caller ends the script.
-#   --report     print a report line every SECONDS (never more often than a check); timing counts from script start; without it, no report lines.
-#   --next-report the first report comes after this many seconds instead of --report (a re-arm keeps the old schedule).
 #   --pid        exit 0, no output, when this process no longer exists (checked at every check).
 #   TERM, INT and HUP end the script at once: no output, the sleep between checks is stopped too.
 # Output, stdout only, one line per finding, nothing for the baseline check except the note line:
 #   suspect: no growth, no child CPU; transcript=<bytes>; idle: <pid> <etime> <command> | ...
 #   suspect: transcript flat 3 checks; transcript=<bytes>; idle: ...     (every 3rd flat check in a row, whatever the CPU)
 #   suspect: no process matches '<pattern>'; transcript=<bytes>
-#   report: transcript=<bytes> (+<delta> since last report); child CPU +<s>s; files: <path>=<bytes> ... |none; pattern: found|none (only with --pattern); idle: ...|none
 # note: cannot read transcript <path>, size counted as 0     (first check only, also on stderr; only stdout wakes the session)
 # An idle entry shows `eval '<inner>'` for a command that holds eval '...', and any entry over 120 characters is cut to 117 plus ...
 # Idle child = a descendant of the root (not this script or its own children) whose cumulative CPU time did not grow since the last check.
@@ -24,8 +20,6 @@ files=
 pattern=
 root=
 max=
-report=
-nextrep=
 wpid=
 while [ $# -gt 0 ]; do
   case $1 in
@@ -36,8 +30,6 @@ $2" ;;
     --pattern) pattern=$2 ;;
     --root) root=$2 ;;
     --max-checks) max=$2 ;;
-    --report) report=$2 ;;
-    --next-report) nextrep=$2 ;;
     --pid) wpid=$2 ;;
     *) echo "stall-check: unknown argument $1" >&2; exit 2 ;;
   esac
@@ -47,10 +39,7 @@ done
 case $every in ''|*[!0-9]*|0) echo "stall-check: --check needs a positive integer (seconds)" >&2; exit 2 ;; esac
 case $max in *[!0-9]*|0) echo "stall-check: --max-checks needs a positive integer" >&2; exit 2 ;; esac
 case $root in *[!0-9]*|0) echo "stall-check: --root needs a positive integer" >&2; exit 2 ;; esac
-case $report in *[!0-9]*|0) echo "stall-check: --report needs a positive integer (seconds)" >&2; exit 2 ;; esac
-case $nextrep in *[!0-9]*|0) echo "stall-check: --next-report needs a positive integer (seconds)" >&2; exit 2 ;; esac
 case $wpid in *[!0-9]*|0) echo "stall-check: --pid needs a positive integer" >&2; exit 2 ;; esac
-[ -z "$nextrep" ] || [ -n "$report" ] || { echo "stall-check: --next-report needs --report" >&2; exit 2; }
 export STALL_PATTERN=$pattern
 [ -n "$transcript" ] || { echo "stall-check: --transcript is required" >&2; exit 2; }
 
@@ -134,7 +123,7 @@ END {
       if (!(p in me) && (par[p] in me)) { me[p] = 1; moved = 1 }
     }
   } while (moved)
-  gained = 0; dsum = 0; state = ""; idle = ""; match_n = 0
+  gained = 0; state = ""; idle = ""; match_n = 0
   for (j = 1; j <= cnt; j++) {
     p = order[j]
     if ((p in me) || (p in anc)) continue
@@ -142,11 +131,10 @@ END {
     if (!(p in kid) || p == root) continue
     old = (p in pv) ? pv[p] : 0
     state = state " " p ":" cpu[p]
-    if (old < cpu[p]) { gained++; dsum += cpu[p] - old }
+    if (old < cpu[p]) gained++
     else idle = idle (idle == "" ? "" : " | ") p " " et[p] " " short(cmd[p])
   }
   print "G " gained
-  printf "D %.2f\n", dsum
   print "S" state
   print "I " idle
   print "M " match_n
@@ -158,27 +146,21 @@ prev_t=
 prev_f=
 prev_state=
 flat=0
-rep_t=
-cpu_list=
-next_rep=${nextrep:-$report}
 sp=
 trap 'trap - TERM INT HUP; [ -z "$sp" ] || kill "$sp" 2>/dev/null; exit 0' TERM INT HUP
 while :; do
   if [ -n "$wpid" ] && ! ps -p "$wpid" >/dev/null 2>&1; then exit 0; fi
   n=$((n + 1))
-  elapsed=$(((n - 1) * every))
   t=$(size_of "$transcript")
   if [ "$n" = 1 ] && [ "$t" = 0 ] && ! ( : < "$transcript" ) 2>/dev/null; then
     echo "stall-check: cannot read transcript $transcript, size counted as 0" >&2
     say "note: cannot read transcript $transcript, size counted as 0"
   fi
-  [ "$n" -gt 1 ] || rep_t=$t
   fsizes=
-  fdesc=
   oldifs=$IFS
   IFS='
 '
-  for f in $files; do sz=$(size_of "$f"); fsizes="$fsizes $sz"; fdesc="$fdesc $f=$sz"; done
+  for f in $files; do sz=$(size_of "$f"); fsizes="$fsizes $sz"; done
   IFS=$oldifs
   psout=$(ps -A -o pid=,ppid=,time=,etime=,command= 2>/dev/null)
   fail=
@@ -196,7 +178,6 @@ while :; do
     state=$(printf '%s\n' "$res" | sed -n 's/^S *//p')
     idle=$(printf '%s\n' "$res" | sed -n 's/^I //p')
     matches=$(printf '%s\n' "$res" | sed -n 's/^M //p')
-    dsum=$(printf '%s\n' "$res" | sed -n 's/^D //p')
     [ -n "$idle" ] || idle=none
     if [ "$n" -gt 1 ]; then
       if [ "$t" = "$prev_t" ]; then flat=$((flat + 1)); else flat=0; fi
@@ -208,18 +189,6 @@ while :; do
       fi
       if [ -n "$pattern" ] && [ "$matches" = 0 ]; then
         say "suspect: no process matches '$pattern'; transcript=$t"
-      fi
-      cpu_list="$cpu_list $dsum"
-      if [ -n "$report" ] && [ "$elapsed" -ge "$next_rep" ]; then
-        while [ "$next_rep" -le "$elapsed" ]; do next_rep=$((next_rep + report)); done
-        cpu=$(awk -v l="$cpu_list" 'BEGIN { n = split(l, a, " "); s = 0; for (i = 1; i <= n; i++) s += a[i]; printf "%.2f", s }')
-        pat_note=
-        if [ -n "$pattern" ]; then
-          if [ "$matches" = 0 ]; then pat_note="; pattern: none"; else pat_note="; pattern: found"; fi
-        fi
-        say "report: transcript=$t ($(printf '%+d' $((t - rep_t))) since last report); child CPU +${cpu}s; files:${fdesc:- none}$pat_note; idle: $idle"
-        rep_t=$t
-        cpu_list=
       fi
     fi
     prev_state=$state

@@ -508,20 +508,29 @@ printf 'ordo usage_log: ON\n- ordo usage_log: on\n' > "$proj/CLAUDE.md"; printf 
 before=$(snapshot); sw; [ "$(snapshot)" = "$before" ] && pass "switch writes nothing" || fail "switch changed files"
 rm -f "$proj/CLAUDE.md" "$HOME/.claude/CLAUDE.md"; rm -rf "$LOGDIR"; mkdir -p "$LOGDIR"
 
-# ---------------------------------------------------------------- settings (AC52): all 14 switches and the 15 value rows, with their level
+# ---------------------------------------------------------------- settings (AC52): all 14 switches and the 13 value rows, with their level
 ST="$work/st"; mkdir -p "$ST"
 stg() { out=$(cd "$ST" && printf '' | python3 -I "$helper" settings "$@" 2>"$work/err"; echo "rc=$?"); rc=${out##*rc=}; out=${out%rc=*}; out=${out%$'\n'}; err=$(cat "$work/err"); }
 # want <key> <value> <level>: the line '- key: value (level)' is in the output
 want() { if has_line "- $1: $2 ($3)"; then pass "settings: $1 is $2 ($3)"; else fail "settings: want '- $1: $2 ($3)': $out"; fi; }
 reset_st() { rm -rf "$ST/CLAUDE.md" "$HOME/.claude/CLAUDE.md" "$HOME/CLAUDE.md"; }
 reset_st; stg
-if [ "$rc" = 0 ] && [ -z "$err" ] && [ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 29 ]; then pass "settings: 29 lines (14 switches and 15 values), exit 0"; else fail "settings count: rc=$rc err=$err out=$out"; fi
+if [ "$rc" = 0 ] && [ -z "$err" ] && [ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 27 ]; then pass "settings: 27 lines (14 switches and 13 values), exit 0"; else fail "settings count: rc=$rc err=$err out=$out"; fi
 for k in guard_hook git_rules eval_budget dev_helper_tier1 dev_helper_tier2 code_review_tier1 code_review_tier2 plan_review qa_check po_acceptance_tier1 po_acceptance_tier2 stall_watch spike; do want $k on default; done
 want usage_log off default
-want watch_check_minutes 5 default; want watch_report_minutes 10 default; want watch_check_by script default
+want watch_check_minutes 5 default
 want reader_threshold_tokens 200000 default; want reader_threshold_files 10 default; want reader_cap_tokens 80000 default; want reader_cap_files 10 default
 want addon_max_lines 40 default; want addon_scope global default; want domain_skills none default
 want long_run_seconds 60 default; want spike_minutes 30 default; want max_parallel 3 default; want project_type none default
+# the value rows are the value settings before item 32 (settings_check.py KEYS at commit b447af4) minus the two removed
+# ones; a removed key set at both levels prints no row
+BEFORE="watch_check_minutes watch_report_minutes long_run_seconds max_parallel max_parallel_tests reader_threshold_tokens reader_threshold_files reader_cap_tokens reader_cap_files addon_max_lines spike_minutes watch_check_by addon_scope project_type domain_skills"
+SWITCHES="guard_hook git_rules eval_budget dev_helper_tier1 dev_helper_tier2 code_review_tier1 code_review_tier2 plan_review qa_check po_acceptance_tier1 po_acceptance_tier2 stall_watch spike usage_log"
+printf 'ordo watch_report_minutes: 10\nordo watch_check_by: model\n' > "$ST/CLAUDE.md"; cp "$ST/CLAUDE.md" "$HOME/.claude/CLAUDE.md"; stg
+want_rows=$(for k in $BEFORE; do printf '%s\n' "$k"; done | grep -vxE 'watch_report_minutes|watch_check_by' | sort)
+got_rows=$(printf '%s\n' "$out" | sed -n 's/^- \([a-z_0-9]*\): .*/\1/p' | grep -vxF -f <(printf '%s\n' $SWITCHES) | sort)
+[ "$rc" = 0 ] && [ "$got_rows" = "$want_rows" ] && pass "settings: the value rows are the earlier value settings minus watch_report_minutes and watch_check_by" || fail "settings value rows: want [$want_rows] got [$got_rows]"
+reset_st
 # the core count is read here with getconf, not with the code's own call (AC13)
 cores=$(getconf _NPROCESSORS_ONLN); want max_parallel_tests "$cores" default
 reset_st
@@ -529,12 +538,12 @@ printf 'ordo spike_minutes: 45\n' > "$ST/CLAUDE.md"; stg; want spike_minutes 45 
 reset_st
 printf 'ordo guard_hook: off\nordo usage_log: on\nordo watch_check_minutes: 7\nordo reader_cap_files: 3\n' > "$HOME/.claude/CLAUDE.md"; stg
 want guard_hook off global; want usage_log on global; want watch_check_minutes 7 global; want reader_cap_files 3 global; want qa_check on default
-printf 'ordo guard_hook: on\nordo watch_check_by: model\nordo reader_cap_files: 9\n' > "$ST/CLAUDE.md"; stg
-want guard_hook on project; want usage_log on global; want watch_check_by model project; want reader_cap_files 9 project; want watch_check_minutes 7 global
-printf 'ordo guard_hook: off\nordo guard_hook: on\nordo watch_check_minutes: 3\nordo watch_check_minutes: 4\nordo watch_check_by: model\nordo watch_check_by: script\n' > "$ST/CLAUDE.md"; stg
-want guard_hook on project; want watch_check_minutes 4 project; want watch_check_by script project
-printf 'ordo guard_hook: off\nordo guard_hook: maybe\nordo watch_check_minutes: 4\nordo watch_check_minutes: 0\nordo watch_check_minutes: -3\nordo watch_check_minutes: 4.5\nordo watch_check_minutes: abc\nordo watch_check_minutes:\nordo watch_check_by: perl\nordo reader_cap_tokens: 12 \n' > "$ST/CLAUDE.md"; stg
-want guard_hook off project; want watch_check_minutes 4 project; want watch_check_by script default; want reader_cap_tokens 12 project
+printf 'ordo guard_hook: on\nordo addon_scope: ask\nordo reader_cap_files: 9\n' > "$ST/CLAUDE.md"; stg
+want guard_hook on project; want usage_log on global; want addon_scope ask project; want reader_cap_files 9 project; want watch_check_minutes 7 global
+printf 'ordo guard_hook: off\nordo guard_hook: on\nordo watch_check_minutes: 3\nordo watch_check_minutes: 4\nordo addon_scope: ask\nordo addon_scope: project\n' > "$ST/CLAUDE.md"; stg
+want guard_hook on project; want watch_check_minutes 4 project; want addon_scope project project
+printf 'ordo guard_hook: off\nordo guard_hook: maybe\nordo watch_check_minutes: 4\nordo watch_check_minutes: 0\nordo watch_check_minutes: -3\nordo watch_check_minutes: 4.5\nordo watch_check_minutes: abc\nordo watch_check_minutes:\nordo addon_scope: perl\nordo reader_cap_tokens: 12 \n' > "$ST/CLAUDE.md"; stg
+want guard_hook off project; want watch_check_minutes 4 project; want addon_scope global default; want reader_cap_tokens 12 project
 printf 'ordo guard_hook: ON\n- ordo qa_check: off\nordo qa_check: off now\nordo  qa_check: off\nordo unknown_key: 5\nordo watch_check_minutes: 9 extra\nordo reader_cap_files: 0x10\nordo reader_cap_tokens: +5\n' > "$ST/CLAUDE.md"; stg
 want guard_hook off global; want qa_check on default; want watch_check_minutes 7 global; want reader_cap_files 3 global; want reader_cap_tokens 80000 default
 printf 'ordo stall_watch: off\r\n  ordo qa_check: off  \r\nordo watch_check_minutes: 6\r\nordo reader_cap_files: 02\r\n' > "$ST/CLAUDE.md"; stg
@@ -582,7 +591,7 @@ printf 'ordo max_parallel_tests: abc\n' > "$ST/CLAUDE.md"; stg
 case "$out$err" in *abc*) fail "settings printed the rejected max_parallel_tests text: $out";; *) pass "settings: rejected max_parallel_tests text is not printed";; esac
 # the value-setting rule for every other number setting (item 27 AC33): an invalid value is ignored; the earlier valid line
 # of the file stays, else the global level, else the default
-for kd in watch_check_minutes:5 watch_report_minutes:10 reader_threshold_tokens:200000 reader_threshold_files:10 reader_cap_tokens:80000 reader_cap_files:10 addon_max_lines:40 long_run_seconds:60 spike_minutes:30; do
+for kd in watch_check_minutes:5 reader_threshold_tokens:200000 reader_threshold_files:10 reader_cap_tokens:80000 reader_cap_files:10 addon_max_lines:40 long_run_seconds:60 spike_minutes:30; do
   k=${kd%%:*}; d=${kd#*:}
   for bad in 4.5 0 +5 0x10 '7 extra' 1234567890123456789; do
     reset_st; printf 'ordo %s: 2\nordo %s: %s\n' "$k" "$k" "$bad" > "$ST/CLAUDE.md"; stg; want "$k" 2 project
