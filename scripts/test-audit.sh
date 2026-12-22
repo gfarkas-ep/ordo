@@ -77,12 +77,12 @@ chained() {
     k=$((k + 1))
   done
 }
-mode_of() { stat -f %Lp "$1" 2>/dev/null || stat -c %a "$1"; }
+mode_of() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
 genesis() { (cd "$P" && python3 -I "$SC" genesis "$P" "$RF" >"$work/gout" 2>&1); grc=$?; gout=$(cat "$work/gout"); }
 
 # ---------------------------------------------------------------- outside a run: nothing at all
 project
-tree() { find "$HOME" "$P" -exec stat -f '%N %m %z' {} + 2>/dev/null || find "$HOME" "$P" -exec stat -c '%n %Y %s' {} +; }
+tree() { find "$HOME" "$P" -exec stat -c '%n %Y %s' {} + 2>/dev/null || find "$HOME" "$P" -exec stat -f '%N %m %z' {} +; }
 before=$(tree)
 for ev in PreToolUse PostToolUse SubagentStart SubagentStop ProjectRunGenesis; do
   fire "$(pl "$ev" Bash '{"command":"git push origin main"}')" -

@@ -47,7 +47,8 @@ nothing_outside() { # case home: only cwd (and the captured output) in the throw
 # default first) and flags, in node
 cat > "$work/rx.js" <<'JS'
 const fs = require("fs");
-const [file, key, sample, nth] = process.argv.slice(2);
+const [file, key, arg, nth] = process.argv.slice(2);
+const sample = arg === "-" ? fs.readFileSync(0, "utf8") : arg;  // "-": the sample comes on stdin
 const lines = fs.readFileSync(file, "utf8").split("\n");
 const get = (k, n = 0) => {
   const l = lines.filter((x) => x.trimStart().startsWith(k + ":"))[n];
@@ -59,7 +60,9 @@ const get = (k, n = 0) => {
 console.log(new RegExp(get(key, Number(nth || 0)), get("flags")).test(sample) ? "match" : "nomatch");
 JS
 rx() {
-  local got; got=$(node "$work/rx.js" "$2" "$3" "$4" "${5:-0}" 2>&1)
+  # the sample goes through a file on stdin: one argv argument is limited to 128 KiB on Linux
+  printf '%s' "$4" > "$work/rx-sample.txt"
+  local got; got=$(node "$work/rx.js" "$2" "$3" - "${5:-0}" <"$work/rx-sample.txt" 2>&1)
   [ "$got" = "$1" ] && ok || bad "$(basename "$(dirname "$(dirname "$2")")")/$(basename "$2"): want $1, got $got: $4"
 }
 llm() { # <name> <grader file>: an llm grader exists

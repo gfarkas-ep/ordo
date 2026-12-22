@@ -7,6 +7,16 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 guard=${GUARD:-$root/plugins/ordo/hooks/guard_bash.py}
 tmp_root=${TMPDIR:-/tmp}
 tmp_root=${tmp_root%/}
+# The guard always treats /tmp as a temp folder, so a fixture under it would turn "outside the project" paths into
+# temp paths (on Linux TMPDIR is unset). Use a root that is not under /tmp.
+case $(cd "$tmp_root" && pwd -P)/ in
+  /tmp/*|/private/tmp/*)
+    tmp_root=
+    for cand in /var/tmp "$HOME/.cache"; do
+      if mkdir -p "$cand" 2>/dev/null && [ -w "$cand" ]; then tmp_root=$cand; break; fi
+    done
+    [ -n "$tmp_root" ] || { echo "no fixture root outside /tmp (tried /var/tmp, \$HOME/.cache)" >&2; exit 2; } ;;
+esac
 work=$(mktemp -d "$tmp_root/guard-test.XXXXXX")
 cleanup() {
   if [ -n "${work:-}" ] && [ -d "$work" ] && [ "${work#"$tmp_root"/}" != "$work" ]; then

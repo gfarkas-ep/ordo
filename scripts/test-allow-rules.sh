@@ -116,7 +116,7 @@ assert d["env"] == {"NAME": "café", "ORDO_PROJECTRUN": sys.argv[2]} and d["perm
 assert d["permissions"]["allow"][:2] == ["Bash(npm test:*)", "Bash(git commit:*)"], d
 assert d["permissions"]["allow"].count("Bash(git commit:*)") == 1, d
 PY
-[ "$(stat -f %Lp "$set_file" 2>/dev/null || stat -c %a "$set_file")" = 640 ] && ok "add: the file mode is kept" || bad "add: mode changed"
+[ "$(stat -c %a "$set_file" 2>/dev/null || stat -f %Lp "$set_file")" = 640 ] && ok "add: the file mode is kept" || bad "add: mode changed"
 grep -qxF 'Bash(git commit:*)' <<<"$(rules_of "$(rec "$P")")" && bad "add: the record lists a rule the user already had" || ok "add: a rule the user already had is not recorded"
 grep -qxF 'added: Bash(git add:*)' <<<"$out" && ! grep -qF 'added: Bash(git commit:*)' <<<"$out" && ok "add: prints each rule it added, only those" || bad "add: output [$out]"
 
