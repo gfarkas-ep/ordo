@@ -71,7 +71,7 @@ If SendMessage cannot reach the BA, dispatch a new `ordo:ba` in Mode B (foregrou
 The BA cannot write files, so you save. Take the `## Spec` section of the BA's last reply verbatim, Assumptions included, without edits.
 
 - **Tier 2**: write it to `docs/specs/<YYYY-MM-DD>-<slug>.md` in the project, creating the folder. Above it, in the same file, write a section `## Original request` holding the user's original request word for word; the `## Spec` text below it stays unedited. A later session takes the request for an `ordo:po` brief from that section. Use today's date and a slug from the user story. List it as ready to commit.
-- **Tier 1**: keep the spec and the user's original request in the conversation and in the brief; write no file. Its acceptance criteria go into the merge commit message (or the commit message when there is no merge) of that work, so `git log --grep` finds them.
+- **Tier 1**: keep the spec and the user's original request in the conversation and in the brief; write no file. Its acceptance criteria go into the merge commit message (or the commit message when there is no merge) of that work, so `git log --grep` finds them. Inside a project run (`ordo:projectrun`), a Tier 1 item's spec is also saved to `docs/specs` as for Tier 2.
 
 **Done when** the spec is saved with the original request above it (Tier 2) or both are held in the conversation (Tier 1).
 

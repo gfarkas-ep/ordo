@@ -57,6 +57,7 @@ When test-first does not fit (pure rename, config value, visual tweak), declare 
 - Every changed line traces to the task. Match the existing style and leave nearby code alone. Mention unrelated dead code in the report and leave it; remove only the orphans (imports, variables, functions) your own change made.
 - New code goes in the module whose job it fits, following the project language's practice for structure and separation. Where the existing layout breaks that practice, follow the layout and do not restructure. When no module fits, create a new one where that practice puts it and list it under Files as new; that is not "another file" in the first rule above.
 - Stop when a change would push a file past 1,000 lines (tests included; generated and data files not; a file already over 1,000 that you would grow counts). Report the file and by how much under Outside scope, and never split it.
+- **Inside a project run** (the brief says so). Shell rules: run git as its own call from the right folder, with `cd <dir>` as a separate call and never `cd <dir> && git ...`; add no `echo` to a command and do not `echo` a variable; a call that is denied is never retried another way (no other tool, path or wording): report it and go on with the rest or stop. Never `git -C <dir> ...`; change a file only through Edit or Write, never `sed -i` and never a shell redirect into a file; a check that a test can fail is an Edit, the test run, then an Edit back.
 
 ## 5. Prove it
 

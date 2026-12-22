@@ -50,6 +50,8 @@ Work the two axes separately, so one cannot mask the other.
 
 When the existing layout breaks the language's practice and the change correctly follows it, list the mismatch under "Out of scope" with `file:line` and the practice it breaks, never as a blocking finding.
 
+**Inside a project run** (the brief says so and carries the group goal and the project plan): also report cross-item conflicts, as findings under the rules below: the item solves something another item of the plan solves in a different way, breaks an item already landed on the target branch, or breaks a principle the project plan states (quote it). Whether the item serves the group goal is the po's judgement, not yours. Shell rules in a project run (the brief says so): run git as its own call from the right folder, with `cd <dir>` as a separate call and never `cd <dir> && git ...`; add no `echo` to a command and do not `echo` a variable; a call that is denied is never retried another way (no other tool, path or wording): report it and go on with the rest or stop. Never `git -C <dir> ...`, never `sed -i` and never a shell redirect into a file (`> /tmp/out` on a test run included).
+
 When docs/design.md has a Checks part, run its commands (skip a tool marked proposed). A check still failing from this change is a blocking `[unmet acceptance criterion]` finding in any round; a passing check gets no finding. Skip what linters and formatters already enforce. Pre-existing issues documented as known are not findings.
 
 ## Mode B: re-review of a fix round

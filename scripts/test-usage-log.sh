@@ -605,8 +605,11 @@ clear_switches
 reset_log; fire "$(bash_payload 'git rebase main')"; set_proj 'ordo usage_log: off\n'; fire "$(bash_payload 'git rebase main')"
 [ ! -e "$LOG" ] && pass "AC1/AC4 guard line obeys the usage_log switch" || fail "guard line with usage_log off"
 set_proj 'ordo usage_log: on\n'
-# guard_bash.py itself stays write-free: no open-for-write, no file-writing calls in its source
-if grep -nE "open\([^)]*['\"][wax+]|os\.(write|makedirs|mkdir|rename|replace|remove|unlink|fchmod|chmod)|O_WRONLY|O_RDWR|O_CREAT|\.write\(" "$root/plugins/ordo/hooks/guard_bash.py" >"$work/gw"; then fail "AC23 guard_bash.py writes: $(head -3 "$work/gw" | tr '\n' ' ')"; else pass "AC23 guard_bash.py source holds no file-write call"; fi
+# the guard (guard_bash.py and its run mode guard_run.py) stays write-free: no open-for-write, no file-writing calls in
+# their source (the audit hook, a file of its own, writes the guard's `denied` lines)
+for gf in guard_bash.py guard_run.py; do
+  if grep -nE "open\([^)]*['\"][wax+]|os\.(write|makedirs|mkdir|rename|replace|remove|unlink|fchmod|chmod)|O_WRONLY|O_RDWR|O_CREAT|\.write\(" "$root/plugins/ordo/hooks/$gf" >"$work/gw"; then fail "AC23 $gf writes: $(head -3 "$work/gw" | tr '\n' ' ')"; else pass "AC23 $gf source holds no file-write call"; fi
+done
 
 # prune: only lines older than 90 days go; corrupt and future lines and order stay
 write_log() { mkdir -p "$LOGDIR"; chmod 700 "$LOGDIR"; cat > "$LOG"; chmod 600 "$LOG"; }
@@ -784,9 +787,9 @@ UE='{"type":"command","command":"python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/usage_log
 pt=$(jq -c '.hooks.PreToolUse[1]' "$hj")
 [ "$pt" = '{"matcher":"Skill|Agent|Bash|Monitor","hooks":['"$UE"']}' ] && pass "hooks.json: PreToolUse usage_log entry (Skill|Agent|Bash|Monitor), after the guard's Bash entry" || fail "PreToolUse[1]: $pt"
 pg=$(jq -c '.hooks.PreToolUse[0]' "$hj")
-[ "$pg" = '{"matcher":"Bash","hooks":[{"type":"command","command":"python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/guard_bash.py\"","timeout":10}]}' ] && [ "$(jq '.hooks.PreToolUse|length' "$hj")" = 2 ] && pass "hooks.json: the guard's PreToolUse entry is first and unchanged" || fail "PreToolUse[0]: $pg"
+[ "$pg" = '{"matcher":"Bash|Edit|Write|NotebookEdit","hooks":[{"type":"command","command":"python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/guard_bash.py\"","timeout":10}]}' ] && [ "$(jq '.hooks.PreToolUse|length' "$hj")" = 3 ] && pass "hooks.json: the guard's PreToolUse entry is first and unchanged (the audit hook's is third, scripts/test-audit.sh)" || fail "PreToolUse[0]: $pg"
 for ev in PostToolUse PostToolUseFailure; do
-  pa=$(jq -c ".hooks.$ev" "$hj")
+  pa=$(jq -c "[.hooks.${ev}[0]]" "$hj")
   [ "$pa" = '[{"matcher":"Agent|Skill|Bash|Monitor","hooks":['"$UE"']}]' ] && pass "hooks.json: $ev Agent|Skill|Bash|Monitor usage_log entry" || fail "$ev: $pa"
 done
 for ev in PermissionRequest PermissionDenied; do
@@ -794,7 +797,7 @@ for ev in PermissionRequest PermissionDenied; do
   [ "$pa" = '[{"matcher":"Skill|Agent|Bash|Monitor","hooks":['"$UE"']}]' ] && pass "hooks.json: $ev Skill|Agent|Bash|Monitor usage_log entry" || fail "$ev: $pa"
 done
 for ev in SubagentStart SubagentStop; do
-  pa=$(jq -c ".hooks.$ev" "$hj")
+  pa=$(jq -c "[.hooks.${ev}[0]]" "$hj")
   [ "$pa" = '[{"hooks":['"$UE"']}]' ] && pass "hooks.json: $ev usage_log entry (no matcher, filtered in code)" || fail "$ev: $pa"
 done
 gm=$(jq -r '.hooks.SessionStart[0].matcher' "$hj")

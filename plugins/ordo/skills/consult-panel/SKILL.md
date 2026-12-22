@@ -33,7 +33,7 @@ The plan holds:
 
 **Done when** every task has all four of what/where/verify/depends on.
 
-Then set the `Plan: docs/plans/<file>` line in the `## Current goal` section of `ROADMAP.md`, right after the goal sentence (the `ordo:goal` skill holds the rule). List the plan file and the `ROADMAP.md` change as ready to commit.
+Then set the `Plan: docs/plans/<file>` line in the `## Current goal` section of `ROADMAP.md`, right after the goal sentence (the `ordo:goal` skill holds the rule). List the plan file and the `ROADMAP.md` change as ready to commit. Inside a project run (`ordo:projectrun`), an item's plan never sets, moves or removes the `Plan:` line, on approval, re-plan, rejection or park alike; it stays on the project plan.
 
 Re-plan: write a new plan file, point `Plan:` at it, keep the old file and mark it superseded in a line at its top.
 
@@ -44,6 +44,8 @@ Skipped when `ordo plan_review: off` (switch rule: `ordo:workflow`): dispatch no
 Dispatch all three in parallel, in the foreground. Point them at the plan file path in `docs/plans/`, the spec and the relevant code; keep the prompts short. With no spec (a consult the user asked for without refine), skip the po seat and say so under Open decisions.
 
 Every seat prompt also carries the `ordo:goal` question rule: a question for the user is plain language, in the one form `<n>. <question, one sentence ending in "?"> — Recommended: <answer the user can accept with "yes">`; check the design document, ADRs and memory first; implementation detail is not a question.
+
+Inside a project run (`ordo:projectrun`), every seat prompt of an item's panel also carries the group goal and the project plan path: the po seat also checks the item plan against them (it serves the group goal and does not conflict with the project plan), and the dev and qa seats also flag overlaps and dependencies with the run's other items. The combined check of all item plans is step 6 of `ordo:projectrun`.
 
 Every seat prompt also says to tag a point `[wording]` only as the `[wording]` tag of the Findings and rounds rule defines it, and that a keep-category, spec-gap or unsure point is not tagged `[wording]`. `ordo:qa` and `ordo:po` carry that rule; `ordo:dev` does not, so the dev prompt also carries its `[wording]` sentences:
 
@@ -78,7 +80,7 @@ A Tier 2 plan rated hard with a dev step: the message that asks for approval als
 
 ## 4. Wait and record
 
-Wait for the user's explicit approval. Then write every decision the user made into the same plan file, under a section titled "Changes after the panel". For each hard-to-reverse decision among them, also load the `ordo:decision` skill and record it as an ADR: both, not either. Only then start the tasks, by the parallel rule in `ordo:workflow` ("Parallel work").
+Wait for the user's explicit approval. Then write every decision the user made into the same plan file, under a section titled "Changes after the panel". For each hard-to-reverse decision among them, also load the `ordo:decision` skill and record it as an ADR: both, not either. Only then start the tasks, by the parallel rule in `ordo:workflow` ("Parallel work"). Inside a project run, an approved plan starts no task: go on with the next step of `ordo:projectrun`.
 
 The user rejects or parks the plan: remove the `Plan:` line from `ROADMAP.md` and mark the plan file "not approved" at its top; keep the file.
 

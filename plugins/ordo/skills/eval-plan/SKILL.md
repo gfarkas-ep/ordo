@@ -34,3 +34,11 @@ Works for any project and any paid or long eval or benchmark run. Worked example
 4. Write nothing to the repo. Show the comparison in the reply. Leave fixing the failures and updating the plan to the user.
 
 **Done when** every plan line has an actual next to it and every deviation is stated with its figures.
+
+## Inside a project run
+
+Only in an `ordo:projectrun` run (its run folder `docs/projectruns/<YYYY-MM-DD>-<slug>/`); outside a run every step above holds as written. The details are in `## Evals inside a run` of `run.md` in the `ordo:projectrun` skill's folder.
+
+- The plan, the results JSON and the comparison go to the run folder's `evals/` (Before the run step 2 and After the run step 4 change for a run only) and are committed with the run.
+- In the prepare phase, steps 1 to 4 hold as written, the plan saved in the scratchpad: the user sees each item's plan and says yes or asks for changes. `ordo:projectrun` Prepare step 7 saves it into `evals/` once the run folder exists.
+- In the unattended build, the launch yes is the yes of step 4, given up front, but only for an eval whose plan was shown in the prepare phase and listed in the launch summary, and only inside that item's launch-set case runs and wall-time cap. Any other eval (no shown plan, a case or run the plan does not list, more case runs than the limit, past the cap) does not start, or is stopped, and the item parks: ask nothing, wait for nothing.

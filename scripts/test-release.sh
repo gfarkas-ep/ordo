@@ -22,7 +22,8 @@ market=.claude-plugin/marketplace.json
 for f in plugins/ordo/skills/*/SKILL.md plugins/ordo/agents/*.md; do
   msg=$(awk 'NR==1 && $0!="---" {exit} NR>1 && $0=="---" {exit}
     NR>1 && match($0, /^[a-z_-]+: /) { v=substr($0, RLENGTH+1)
-      if (v ~ /^["\047]/) next
+      if (v ~ /^\047/) { w=substr(v,2,length(v)-2); gsub(/\047\047/,"",w); if (substr(v,length(v),1)!="\047" || w ~ /\047/) print "single-quoted value of " substr($0,1,RLENGTH-2) " has an unescaped quote (write two)"; next }
+      if (v ~ /^"/) next
       if (v ~ /^\[/) { n=split(substr(v,2,length(v)-2), it, ","); for (i=1;i<=n;i++) { x=it[i]; gsub(/^ +| +$/,"",x); if (x !~ /^["\047]/ && x ~ /:/) print "unquoted : in flow list item " x } }
       else if (v ~ /: /) print "unquoted : in value of " substr($0,1,RLENGTH-2) }' "$f")
   [ -z "$msg" ] && ok || bad "frontmatter of $f: $msg"

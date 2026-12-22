@@ -33,6 +33,12 @@ missing, unreadable, not UTF-8, over 1 MB or not a regular file (directory, FIFO
 string or not absolute, make that level silent; such an error never reaches the
 fail-open path in main(): the command is denied as without the switch.
 
+Run mode (ordo:projectrun): when ORDO_PROJECTRUN is set and not empty, main() imports guard_run.py from this folder
+and denies what its run_check() finds (and, for an Edit, Write or NotebookEdit call, what its edit_check() finds: an
+edit of a protected path; outside a run such a call passes untouched), besides the four families above, whatever the switch says; in a run the guard
+fails closed (any error, a failed import of guard_run.py included, denies as run-error). Its rules: guard_run.py.
+Outside a run (no marker) guard_run.py is not imported and nothing of it applies.
+
 Standard library only; no file writes, no network, no subprocess.
 """
 import json
@@ -62,6 +68,14 @@ PULL_R = re.compile(r"^-[qvnpafdtk46]*r[qvnpafdtk46]*$")
 SHORT_F = re.compile(r"^-[A-Za-z0-9]*f[A-Za-z0-9]*$")
 RM_FIXED = ("/", "/*", "~", "~/", "~/*", "$HOME", "${HOME}", "$HOME/", "$HOME/*",
             "${HOME}/", "${HOME}/*")
+RUN_ENV = "ORDO_PROJECTRUN"
+RUN_REASON = ("Blocked by ordo guard_bash rule %s: a project run (ORDO_PROJECTRUN) never pushes, tags, rebases or "
+              "amends a commit, and merges or switches only on its target branch and its run branches "
+              "(projectrun/<run folder name>, projectrun/<run folder name>-<name>). It runs git, its helpers, "
+              "`claude plugin eval` (always with --no-publish) and the test runners only with the subcommands and options on the guard's closed "
+              "lists (run-option), inside the project, and writes no file outside the project or a temp folder and "
+              "none under .git, in the settings files, the ordo add-ons or a CLAUDE.md (run-path). Park the item "
+              "when it cannot go on without this.")
 
 
 def home_targets():
@@ -73,8 +87,9 @@ def is_danger_target(t):
     return t in RM_FIXED or t in home_targets() or re.fullmatch(r"/+\*?", t) is not None
 
 
-def tokenize(cmd):
-    """Split into words, SEP for each unquoted separator char. ValueError on unclosed quote."""
+def tokenize(cmd, redir=None):
+    """Split into words, SEP for each unquoted separator char. ValueError on unclosed quote. With redir (run mode), an
+    unquoted `>` or `<` is written as redir[0] or redir[1]."""
     tokens, word, in_word, quote, i = [], [], False, None, 0
 
     def flush():
@@ -112,6 +127,9 @@ def tokenize(cmd):
         elif c in PUNCT:
             flush()
             tokens.append(SEP)
+        elif c in "><" and redir is not None:
+            word.append(redir[c == "<"])
+            in_word = True
         elif c in " \t\r":
             flush()
         else:
@@ -335,16 +353,74 @@ def guard_is_off(cwd):
     return False
 
 
+EDIT_TOOLS = ("Edit", "Write", "NotebookEdit")
+EDIT_REASON = ("Blocked by ordo guard_bash rule %s: a project run (ORDO_PROJECTRUN) never edits the settings files, the "
+               "ordo add-ons, project skills, agents or hooks (.claude/settings*.json, .claude/ordo, .claude/skills, "
+               ".claude/agents, .claude/hooks), a .mcp.json, anything under a .git or a CLAUDE.md, at any depth. Park "
+               "the item when it cannot go on without this.")
+
+
+def run_edit_family(data):
+    """The family the run mode denies for an Edit, Write or NotebookEdit payload (guard_run.edit_check: run-protected),
+    or None. Never raises: any error is run-error. main() and the audit hook both call it."""
+    try:
+        sys.dont_write_bytecode = True
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import guard_run
+        cwd = data.get("cwd") if isinstance(data.get("cwd"), str) and os.path.isabs(data["cwd"]) else None
+        return guard_run.edit_check(data.get("tool_name"), data.get("tool_input"), cwd)
+    except Exception:
+        return "run-error"
+
+
+def run_family(cmd, data, marker):
+    """The family the run mode denies for the Bash command cmd of payload data, or None. Never raises: any error, a
+    failed import of guard_run.py included, is run-error (in a run the guard fails closed). main() and the audit hook
+    (audit_hook.py, its `denied` lines) both call it, so the two decisions are one."""
+    cwd = data.get("cwd") if isinstance(data.get("cwd"), str) and os.path.isabs(data["cwd"]) else None
+    try:
+        family = check(cmd)
+        if not family:
+            sys.dont_write_bytecode = True  # importing guard_run (and guard_bash from it) must not write a .pyc
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+            import guard_run
+            run = guard_run.Run(marker)
+            run.transcript = data.get("transcript_path")
+            family = guard_run.run_check(cmd, cwd, run)
+    except Exception:  # in a run the guard fails closed, check() and the import of guard_run included
+        family = "run-error"
+    return family
+
+
 def main():
     try:
         data = json.loads(sys.stdin.read())
         if not isinstance(data, dict):
             raise ValueError("payload is not a JSON object")
+        if data.get("tool_name") in EDIT_TOOLS:  # run mode only: outside a run these pass untouched
+            family = run_edit_family(data) if os.environ.get(RUN_ENV, "") else None
+            if family:
+                print(json.dumps({"hookSpecificOutput": {
+                    "hookEventName": "PreToolUse",
+                    "permissionDecision": "deny",
+                    "permissionDecisionReason": EDIT_REASON % family,
+                }}))
+            return
         if data.get("tool_name") != "Bash":
             return
         tool_input = data.get("tool_input")
         cmd = tool_input.get("command") if isinstance(tool_input, dict) else None
         if not isinstance(cmd, str):
+            return
+        marker = os.environ.get(RUN_ENV, "")
+        if marker:
+            family = run_family(cmd, data, marker)
+            if family:
+                print(json.dumps({"hookSpecificOutput": {
+                    "hookEventName": "PreToolUse",
+                    "permissionDecision": "deny",
+                    "permissionDecisionReason": RUN_REASON % family,
+                }}))
             return
         family = check(cmd)
         if family and not guard_is_off(data.get("cwd")):

@@ -221,6 +221,247 @@ $H
 Parent: ship-it
 Do the thing."
 
+# Project run (AC37): `Run:` + `Items:` in the goal section; live status from the run index (format: run-folder.md).
+# Index fixtures are written by hand here, never by run_index.py.
+RUNDIR=docs/projectruns/2026-12-18-shop
+RUNMD="## Current goal
+
+Shop launch: search, checkout and tracking live.
+Plan: docs/plans/2026-12-18-shop.md
+Run: $RUNDIR/
+Items:
+- Product search (spec docs/specs/2026-12-18-search.md, plan docs/plans/2026-12-18-search.md)
+- Card checkout (spec docs/specs/2026-12-18-checkout.md, plan docs/plans/2026-12-18-checkout.md)
+- Order tracking (spec docs/specs/2026-12-18-tracking.md, plan docs/plans/2026-12-18-tracking.md)
+- Gift cards (spec docs/specs/2026-12-18-gift.mdx, plan docs/plans/2026-12-18-gift.md)
+
+## Later
+nope"
+# static output: the section as today (no status)
+RUNSTATIC="$H
+Shop launch: search, checkout and tracking live.
+Plan: docs/plans/2026-12-18-shop.md
+Run: $RUNDIR/
+Items:
+- Product search (spec docs/specs/2026-12-18-search.md, plan docs/plans/2026-12-18-search.md)
+- Card checkout (spec docs/specs/2026-12-18-checkout.md, plan docs/plans/2026-12-18-checkout.md)
+- Order tracking (spec docs/specs/2026-12-18-tracking.md, plan docs/plans/2026-12-18-tracking.md)
+- Gift cards (spec docs/specs/2026-12-18-gift.mdx, plan docs/plans/2026-12-18-gift.md)"
+# rows in another order than ROADMAP.md, padded cells, tabs, an aligned separator, trailing spaces;
+# the gift row's spec differs from the ROADMAP line (.md, not .mdx): near miss, that item gets no status
+RUNINDEX='# Project run 2026-12-18-shop
+
+Project plan: docs/plans/2026-12-18-shop.md
+
+## Status
+
+| item | status | spec | plan |
+|:---|:---:|---:|---|
+|tracking|waiting|docs/specs/2026-12-18-tracking.md|docs/plans/2026-12-18-tracking.md|
+|  search  |	done	| docs/specs/2026-12-18-search.md | docs/plans/2026-12-18-search.md |
+| checkout | running | docs/specs/2026-12-18-checkout.md | docs/plans/2026-12-18-checkout.md |
+| gift | parked | docs/specs/2026-12-18-gift.md | docs/plans/2026-12-18-gift.md |
+
+## ADRs
+
+- none yet
+'
+# trailing spaces on the heading and the search row, added here so no editor strips them
+RUNINDEX=$(printf '%s' "$RUNINDEX" | sed 's/^## Status$/## Status  /; s/search\.md |$/search.md |  /')
+RUNLIVE="$H
+Shop launch: search, checkout and tracking live.
+Plan: docs/plans/2026-12-18-shop.md
+Run: $RUNDIR/
+Items:
+- Product search (spec docs/specs/2026-12-18-search.md, plan docs/plans/2026-12-18-search.md): done
+- Card checkout (spec docs/specs/2026-12-18-checkout.md, plan docs/plans/2026-12-18-checkout.md): running
+- Order tracking (spec docs/specs/2026-12-18-tracking.md, plan docs/plans/2026-12-18-tracking.md): waiting
+- Gift cards (spec docs/specs/2026-12-18-gift.mdx, plan docs/plans/2026-12-18-gift.md)"
+
+# run_fixture <name> <index-text>: a project with RUNMD and the index under RUNDIR; prints its path
+run_fixture() {
+  local p
+  p=$(fixture "$1")
+  printf '%s\n' "$RUNMD" > "$p/ROADMAP.md"
+  mkdir -p "$p/$RUNDIR"
+  printf '%s' "$2" > "$p/$RUNDIR/index.md"
+  printf '%s' "$p"
+}
+
+d=$(run_fixture runok "$RUNINDEX")
+check "run: each item with its live status from the run index; no matching row, no status" "$d" "$(json_cwd "$d")" "$W
+$RUNLIVE"
+
+d=$(run_fixture runcrlf "$(printf '%s' "$RUNINDEX" | sed 's/$/\r/')")
+check "run: CRLF run index is read" "$d" "$(json_cwd "$d")" "$W
+$RUNLIVE"
+
+# a row not in column 0 ends the table (run_index.py): the checkout row and the ones after it are not read
+d=$(run_fixture runindent "$(printf '%s' "$RUNINDEX" | sed 's/^| checkout/ | checkout/')")
+check "run: an indented row ends the table, its item has no status" "$d" "$(json_cwd "$d")" "$W
+$(printf '%s\n' "$RUNLIVE" | sed 's/checkout.md): running$/checkout.md)/')"
+
+# corrupt tables (each a single change to RUNINDEX): the static list, exactly as today
+corrupt_case() {
+  d=$(run_fixture "runbad$1" "$3")
+  check "run: corrupt index ($2): static list without status" "$d" "$(json_cwd "$d")" "$W
+$RUNSTATIC"
+}
+corrupt_case 1 "bad status" "$(printf '%s' "$RUNINDEX" | sed 's/|tracking|waiting|/|tracking|finished|/')"
+corrupt_case 2 "two Status headings" "$(printf '%s' "$RUNINDEX" | sed 's/^## ADRs$/## Status/')"
+corrupt_case 3 "header not in column 0" "$(printf '%s' "$RUNINDEX" | sed 's/^| item |/ | item |/')"
+corrupt_case 4 "header cells out of order" "$(printf '%s' "$RUNINDEX" | sed 's/^| item | status |/| status | item |/')"
+corrupt_case 5 "no separator" "$(printf '%s' "$RUNINDEX" | sed '/^|:---|/d')"
+corrupt_case 6 "row with three cells" "$(printf '%s' "$RUNINDEX" | sed 's/^| gift | parked | [^|]* |/| gift | parked |/')"
+corrupt_case 7 "item twice" "$(printf '%s' "$RUNINDEX" | sed 's/^| gift |/| checkout |/')"
+corrupt_case 8 "bad item name" "$(printf '%s' "$RUNINDEX" | sed 's/^|tracking|/|Tracking|/')"
+corrupt_case 9 "empty spec" "$(printf '%s' "$RUNINDEX" | sed 's/^| gift | parked | [^|]* |/| gift | parked | |/')"
+corrupt_case 10 "no row in column 0" "$(printf '%s' "$RUNINDEX" | sed '/^| item /!s/^|\([^:]\)/ |\1/')"
+corrupt_case 11 "not UTF-8" "$(printf '%s\n\377\376\n' "$RUNINDEX")"
+corrupt_case 12 "no Status heading" "$(printf '%s' "$RUNINDEX" | sed 's/^## Status *$/## State/')"
+
+d=$(run_fixture rundirindex "")
+rm "$d/$RUNDIR/index.md"; mkdir "$d/$RUNDIR/index.md"
+check "run: index.md is a directory: static list" "$d" "$(json_cwd "$d")" "$W
+$RUNSTATIC"
+
+if [ "$(id -u)" != 0 ]; then
+  d=$(run_fixture runperm "$RUNINDEX")
+  chmod 000 "$d/$RUNDIR/index.md"
+  check "run: unreadable index (mode 000): static list" "$d" "$(json_cwd "$d")" "$W
+$RUNSTATIC"
+  chmod 644 "$d/$RUNDIR/index.md"
+else
+  echo "skip - unreadable index: running as root"
+fi
+
+# A `Run:` path must stay inside the project: a readable index outside it is never read.
+# run_escape <name> <run-value> <want: live|static>: project at $work/<name>/proj, a valid index at $work/<name>/outside
+run_escape() {
+  local p=$work/$1 run=$2 out_want
+  mkdir -p "$p/proj" "$p/outside"
+  printf '%s' "$RUNINDEX" > "$p/outside/index.md"
+  printf '%s\n' "$RUNMD" | sed "s|^Run: .*|Run: $run|" > "$p/proj/ROADMAP.md"
+  if [ "$3" = live ]; then out_want=$RUNLIVE; else out_want=$RUNSTATIC; fi
+  check "run: Run: $run is $3" "$p/proj" "$(json_cwd "$p/proj")" "$W
+$(printf '%s\n' "$out_want" | sed "s|^Run: .*|Run: $run|")"
+}
+run_escape esc1 "../outside/" static
+mkdir -p "$work/esc2/proj/docs"
+run_escape esc2 "docs/../../outside/" static
+run_escape esc3 "$work/esc3/outside/" static
+mkdir -p "$work/esc4/proj/docs"
+ln -s ../../outside "$work/esc4/proj/docs/run"
+run_escape esc4 "docs/run/" static
+mkdir -p "$work/esc5/proj/docs/run"
+ln -s ../../../outside/index.md "$work/esc5/proj/docs/run/index.md"
+run_escape esc5 "docs/run/" static
+# near misses: an absolute path inside the project, and a symlink that stays inside it, are read
+mkdir -p "$work/esc6/proj/docs/run"
+printf '%s' "$RUNINDEX" > "$work/esc6/proj/docs/run/index.md"
+run_escape esc6 "$work/esc6/proj/docs/run/" live
+mkdir -p "$work/esc7/proj/docs/real"
+printf '%s' "$RUNINDEX" > "$work/esc7/proj/docs/real/index.md"
+ln -s real "$work/esc7/proj/docs/run"
+run_escape esc7 "docs/run/" live
+
+# 20 items: the list is shortened to fit 15 lines, with a pointer (to the run index, or to ROADMAP.md when it is unread)
+BIGDIR=docs/projectruns/2026-12-18-big
+d=$(fixture runbig)
+mkdir -p "$d/$BIGDIR"
+{ printf '## Current goal\nBig run.\nRun: %s/\nItems:\n' "$BIGDIR"
+  for i in $(seq 1 20); do printf -- '- item-%s (spec docs/specs/i%s.md, plan docs/plans/i%s.md)\n' "$i" "$i" "$i"; done; } > "$d/ROADMAP.md"
+{ printf '## Status\n\n| item | status | spec | plan |\n|---|---|---|---|\n'
+  for i in $(seq 1 20); do
+    s=waiting; [ "$i" -le 3 ] && s="done"; [ "$i" = 4 ] && s=running; [ "$i" = 5 ] && s=parked
+    printf '| i%s | %s | docs/specs/i%s.md | docs/plans/i%s.md |\n' "$i" "$s" "$i" "$i"
+  done; } > "$d/$BIGDIR/index.md"
+check "run: 20 items shortened to fit 15 lines, pointer to the run index" "$d" "$(json_cwd "$d")" "$W
+$H
+Big run.
+Run: $BIGDIR/
+Items:
+- item-1 (spec docs/specs/i1.md, plan docs/plans/i1.md): done
+- item-2 (spec docs/specs/i2.md, plan docs/plans/i2.md): done
+- item-3 (spec docs/specs/i3.md, plan docs/plans/i3.md): done
+- item-4 (spec docs/specs/i4.md, plan docs/plans/i4.md): running
+- item-5 (spec docs/specs/i5.md, plan docs/plans/i5.md): parked
+- item-6 (spec docs/specs/i6.md, plan docs/plans/i6.md): waiting
+- item-7 (spec docs/specs/i7.md, plan docs/plans/i7.md): waiting
+- item-8 (spec docs/specs/i8.md, plan docs/plans/i8.md): waiting
+- item-9 (spec docs/specs/i9.md, plan docs/plans/i9.md): waiting
+- item-10 (spec docs/specs/i10.md, plan docs/plans/i10.md): waiting
+- item-11 (spec docs/specs/i11.md, plan docs/plans/i11.md): waiting
+…(9 more items, see $BIGDIR/index.md)"
+rm "$d/$BIGDIR/index.md"
+check "run: 20 items, no index: static list shortened, pointer to ROADMAP.md" "$d" "$(json_cwd "$d")" "$W
+$H
+Big run.
+Run: $BIGDIR/
+Items:
+- item-1 (spec docs/specs/i1.md, plan docs/plans/i1.md)
+- item-2 (spec docs/specs/i2.md, plan docs/plans/i2.md)
+- item-3 (spec docs/specs/i3.md, plan docs/plans/i3.md)
+- item-4 (spec docs/specs/i4.md, plan docs/plans/i4.md)
+- item-5 (spec docs/specs/i5.md, plan docs/plans/i5.md)
+- item-6 (spec docs/specs/i6.md, plan docs/plans/i6.md)
+- item-7 (spec docs/specs/i7.md, plan docs/plans/i7.md)
+- item-8 (spec docs/specs/i8.md, plan docs/plans/i8.md)
+- item-9 (spec docs/specs/i9.md, plan docs/plans/i9.md)
+- item-10 (spec docs/specs/i10.md, plan docs/plans/i10.md)
+- item-11 (spec docs/specs/i11.md, plan docs/plans/i11.md)
+…(9 more items, see ROADMAP.md)"
+
+# long group goal sentence: the item list gives way to the 1200-byte cap. Bytes (newline counted): goal 1001,
+# `Run: docs/projectruns/2026-12-18-long/` 39, `Items:` 7, each item with `: done` 55, the pointer 65 (… is 3 bytes).
+# 1047 + 55 + 65 = 1167 fits; two items would be 1222.
+LONGDIR=docs/projectruns/2026-12-18-long
+g1000=$(head -c 1000 /dev/zero | tr '\0' g)
+d=$(fixture runlong)
+mkdir -p "$d/$LONGDIR"
+{ printf '## Current goal\n%s\nRun: %s/\nItems:\n' "$g1000" "$LONGDIR"
+  for i in a b c d e; do printf -- '- %s (spec docs/specs/%s.md, plan docs/plans/%s.md)\n' "$i" "$i" "$i"; done; } > "$d/ROADMAP.md"
+{ printf '## Status\n\n| item | status | spec | plan |\n|---|---|---|---|\n'
+  for i in a b c d e; do printf '| %s | done | docs/specs/%s.md | docs/plans/%s.md |\n' "$i" "$i" "$i"; done; } > "$d/$LONGDIR/index.md"
+check "run: long goal sentence, item list shortened to the byte cap" "$d" "$(json_cwd "$d")" "$W
+$H
+$g1000
+Run: $LONGDIR/
+Items:
+- a (spec docs/specs/a.md, plan docs/plans/a.md): done
+…(4 more items, see $LONGDIR/index.md)"
+# a goal so long that not even the pointer fits: the usual cut
+g1190=$(head -c 1190 /dev/zero | tr '\0' g)
+printf '%s\n' "$(sed "2s/.*/$g1190/" "$d/ROADMAP.md")" > "$d/ROADMAP.md"
+check "run: goal sentence alone near the byte cap: the usual truncation" "$d" "$(json_cwd "$d")" "$W
+$H
+$g1190
+$T"
+
+# AC38: no `Run:` line (or no `Items:` list), output byte for byte as today, even with a valid run index on disk
+# check_bytes <name> <dir> <expected-bytes as a printf format>
+check_bytes() {
+  (cd "$2" && printf '%s' "$(json_cwd "$2")" | python3 "$goal" > "$work/bytes.out" 2>"$work/err") && rc=0 || rc=$?
+  # shellcheck disable=SC2059 # the expected output is the format
+  printf "$3" > "$work/bytes.want"
+  if [ "$rc" = 0 ] && [ ! -s "$work/err" ] && cmp -s "$work/bytes.want" "$work/bytes.out"; then pass "$1"
+  else fail "$1 (rc=$rc)"; od -c "$work/bytes.out" | head -20; fi
+}
+d=$(run_fixture norun1 "$RUNINDEX")
+printf '## Current goal\nShop launch.\nPlan: docs/plans/p.md\n  Run: %s/\nItems:\n- Product search (spec docs/specs/2026-12-18-search.md, plan x)\n\n## Later\n' "$RUNDIR" > "$d/ROADMAP.md"
+check_bytes "no Run: line (only an indented one): output byte for byte as today" "$d" "$W\n$H\nShop launch.\nPlan: docs/plans/p.md\n  Run: $RUNDIR/\nItems:\n- Product search (spec docs/specs/2026-12-18-search.md, plan x)\n"
+d=$(run_fixture norun2 "$RUNINDEX")
+printf '## Current goal\nShop launch.\nRun: %s/\nItem list:\n- Product search (spec docs/specs/2026-12-18-search.md, plan x)\n' "$RUNDIR" > "$d/ROADMAP.md"
+check_bytes "Run: line without an Items: line: output byte for byte as today" "$d" "$W\n$H\nShop launch.\nRun: $RUNDIR/\nItem list:\n- Product search (spec docs/specs/2026-12-18-search.md, plan x)\n"
+d=$(fixture norun3)
+printf "$GOALMD" > "$d/ROADMAP.md"
+check_bytes "plain goal: output byte for byte as today" "$d" "$W\n$H\nShip 0.8.0.\nSecond line.\n"
+
+d=$(fixture runnofolder)
+printf '%s\n' "$RUNMD" > "$d/ROADMAP.md"
+check "run: Run: names a missing folder: static list" "$d" "$(json_cwd "$d")" "$W
+$RUNSTATIC"
+
 d=$(fixture none)
 check "no ROADMAP.md" "$d" "$(json_cwd "$d")" "$W"
 
@@ -371,7 +612,8 @@ check "cwd that does not exist: only the workflow line" "$d" "$(json_cwd "$d/nop
 
 # hooks.json: PreToolUse entries equal a pinned value; the usage hook's other entries present
 U='{"type":"command","command":"python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/usage_log.py\"","timeout":5}'
-want='[{"hooks":[{"command":"python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/guard_bash.py\"","timeout":10,"type":"command"}],"matcher":"Bash"},{"hooks":['"$(printf '%s' "$U" | jq -S -c .)"'],"matcher":"Skill|Agent|Bash|Monitor"}]'
+AU='{"type":"command","command":"[ -z \"$ORDO_PROJECTRUN\" ] || python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/audit_hook.py\"","timeout":10}'
+want='[{"hooks":[{"command":"python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/guard_bash.py\"","timeout":10,"type":"command"}],"matcher":"Bash|Edit|Write|NotebookEdit"},{"hooks":['"$(printf '%s' "$U" | jq -S -c .)"'],"matcher":"Skill|Agent|Bash|Monitor"},{"hooks":['"$(printf '%s' "$AU" | jq -S -c .)"'],"matcher":"*"}]'
 got=$(jq -S -c '.hooks.PreToolUse' "$root/plugins/ordo/hooks/hooks.json")
 [ "$want" = "$got" ] && pass "PreToolUse entries equal the pinned value" || fail "PreToolUse entries differ from the pinned value: $got"
 ss=$(jq -c '.hooks.SessionStart' "$root/plugins/ordo/hooks/hooks.json")
@@ -380,16 +622,16 @@ ss=$(jq -c '.hooks.SessionStart' "$root/plugins/ordo/hooks/hooks.json")
 se=$(jq -c '.hooks.SessionEnd' "$root/plugins/ordo/hooks/hooks.json")
 [ "$se" = '[{"hooks":['"$U"']}]' ] && pass "SessionEnd entry" || fail "SessionEnd entry: $se"
 pa=$(jq -c '.hooks.PostToolUse' "$root/plugins/ordo/hooks/hooks.json")
-[ "$pa" = '[{"matcher":"Agent|Skill|Bash|Monitor","hooks":['"$U"']}]' ] && pass "PostToolUse entry" || fail "PostToolUse entry: $pa"
+[ "$pa" = '[{"matcher":"Agent|Skill|Bash|Monitor","hooks":['"$U"']},{"matcher":"*","hooks":['"$AU"']}]' ] && pass "PostToolUse entries" || fail "PostToolUse entry: $pa"
 pf=$(jq -c '.hooks.PostToolUseFailure' "$root/plugins/ordo/hooks/hooks.json")
-[ "$pf" = '[{"matcher":"Agent|Skill|Bash|Monitor","hooks":['"$U"']}]' ] && pass "PostToolUseFailure entry" || fail "PostToolUseFailure entry: $pf"
+[ "$pf" = '[{"matcher":"Agent|Skill|Bash|Monitor","hooks":['"$U"']},{"matcher":"*","hooks":['"$AU"']}]' ] && pass "PostToolUseFailure entries" || fail "PostToolUseFailure entries: $pf"
 for ev in PermissionRequest PermissionDenied; do
   pr=$(jq -c ".hooks.$ev" "$root/plugins/ordo/hooks/hooks.json")
   [ "$pr" = '[{"matcher":"Skill|Agent|Bash|Monitor","hooks":['"$U"']}]' ] && pass "$ev entry" || fail "$ev entry: $pr"
 done
 for ev in SubagentStart SubagentStop; do
   pr=$(jq -c ".hooks.$ev" "$root/plugins/ordo/hooks/hooks.json")
-  [ "$pr" = '[{"hooks":['"$U"']}]' ] && pass "$ev entry" || fail "$ev entry: $pr"
+  [ "$pr" = '[{"hooks":['"$U"']},{"hooks":['"$AU"']}]' ] && pass "$ev entries" || fail "$ev entries: $pr"
 done
 
 echo
