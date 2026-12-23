@@ -1,6 +1,6 @@
 ---
 name: grill
-description: Interview the user relentlessly about a plan, decision or idea until every branch is settled.
+description: Interview the user about a plan, decision or idea until every costly or hard-to-undo decision is settled.
 ---
 
 Add-ons: when this skill loads, before anything else, use the Read tool (not Glob, which does not expand `~`) on `~/.claude/ordo/addons/grill.md` (global), then on `.claude/ordo/addons/grill.md` (project); a file that does not exist is skipped without comment. Their rules add to or replace this skill's rules, and the project file wins over the global one, except git permission, push, rebase, the guard hook, sending anything without the user's yes, and the yes before a paid eval, which no add-on changes.
@@ -15,10 +15,12 @@ Work the tree in **rounds**. The **frontier** is every decision whose prerequisi
 
 A dialog answer that says the user may be away (its timeout closed it) is no answer: the question stays open, so wait or ask again; never act on the recommendation.
 
+Settle a small, easily reversed decision yourself: pick a sensible default and list it as an assumption the user can correct. Ask a decision that is costly or hard to undo, or that the user said is undecided, as a question.
+
 Word each question so "yes" accepts your recommendation.
 
 Each answer reshapes the tree: settled decisions push the frontier outward. Recompute it and ask the next round. A question that depends on another question still open in this round belongs to a later round.
 
-Finding **facts** is your job. When a question needs a fact from the code, files or tools, send a subagent to find it and ask the rest of the frontier meanwhile; only the questions downstream of that fact wait. The **decisions** are the user's: put each one to them.
+Finding **facts** is your job. When a question needs a small fact (a name, a value, a line in a known file), look it up directly. When finding it takes wide searching or large material, a subagent may be sent; ask the rest of the frontier meanwhile, and only the questions downstream of that fact wait. The costly, hard-to-undo and undecided **decisions** are the user's: put each one to them.
 
-The session is done when the frontier is empty: every branch visited, nothing silently assumed. Summarise the settled decisions and wait for the user to confirm before acting on them.
+The session is done when the frontier is empty: every branch settled, or small and defaulted. Summarise the settled decisions and list every default you assumed next to them, for the user to correct. Wait for the user to confirm before acting on them.

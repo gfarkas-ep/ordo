@@ -12,7 +12,7 @@ jobs:
   linux:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install jq, rsync, zsh and PyYAML when missing
         run: |
           if ! command -v jq >/dev/null || ! command -v rsync >/dev/null || ! command -v zsh >/dev/null || ! python3 -c 'import yaml' 2>/dev/null; then

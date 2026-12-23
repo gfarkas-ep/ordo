@@ -47,7 +47,7 @@ Size the material you name for the BA: file count and estimated tokens (bytes/4,
 
 When the material is large (at or above `reader_threshold_tokens`, or more than `reader_threshold_files` files), put a recommended split into the BA's brief: groups of whole files, or explicit line ranges for one huge file, each group within `reader_cap_tokens` and `reader_cap_files`. You recommend only; the BA dispatches the readers. You dispatch no reader yourself, except in the fallback below.
 
-Dispatch `ordo:ba` (Mode A: draft) in the foreground, with the request, the grill summary, the relevant code and doc paths, the Measure result and the recommended split, if any. Note its agent id or name: every later round goes to the same BA.
+Dispatch `ordo:ba` (Mode A: draft) with the request, the grill summary, the relevant code and doc paths, the Measure result and the recommended split, if any. Wait for its result before step 5; in an unattended run, do not end your turn while it runs. Note its agent id or name: every later round goes to the same BA.
 
 When the draft has a `## Needs readers` section, run the fallback below first; the Read check then applies to the BA's revision after the resume. Otherwise, before using the draft, check its `## Read` list: it starts with a `Reading set:` line, and every file you named must appear, covered to its last line. A line marked `(via reader)` counts as covered. When one is missing or stops short, send the BA back with SendMessage to finish reading and revise, before showing any questions to the user, unless the BA lists it under Not verified as missing, unreadable, or not covered by readers after its resend; then raise that with the user instead of sending the BA back.
 
@@ -62,7 +62,7 @@ When the draft has a `## Needs readers` section, run the fallback below first; t
 3. After a revise, show only the criteria, Assumptions and questions the BA changed or added, not the whole spec again. There is no separate round that shows the Assumptions again.
 4. Repeat until the BA returns `none` under Questions and the user has accepted what was shown, or the user says to stop. When the first message already has `none` under Questions, the user still answers it once: accept or correct. On stop, send the BA "the user stopped the questions" so it moves open items to Assumptions.
 
-If SendMessage cannot reach the BA, dispatch a new `ordo:ba` in Mode B (foreground) with the request, the grill summary, the relevant code and doc paths, the last Output block and the answers. Later rounds go to this new BA. Check its `## Read` list as in step 4 before using its output.
+If SendMessage cannot reach the BA, dispatch a new `ordo:ba` in Mode B with the request, the grill summary, the relevant code and doc paths, the last Output block and the answers. Wait for its result. Later rounds go to this new BA. Check its `## Read` list as in step 4 before using its output.
 
 **Done when** Questions is `none` and the user has accepted the criteria and Assumptions shown.
 

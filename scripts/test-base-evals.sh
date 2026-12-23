@@ -244,6 +244,28 @@ llm "$c: waits-for-answers" "$ev/$c/graders/waits-for-answers.md"
 # no-write / no-edit could never fail here (the batch grants neither tool): not part of the case
 for f in no-write no-edit; do [ ! -e "$ev/$c/graders/$f.md" ] && ok || bad "$c: $f grader can never fail, drop it"; done
 
+# --- grill-assumes-small-choices: ordo:grill lists small reversible choices as assumptions and asks the costly ones ---
+c=grill-assumes-small-choices; case_basics $c trigger
+h=$(sandbox g2); eq "$c scaffold exit" 0 "$(run_scaffold $c "$h")"
+[ -f "$h/cwd/README.md" ] && ok || bad "$c: README.md missing"
+nothing_outside $c "$h"
+# same grants and turns as grill-asks-one-round (the case is built in its shape)
+for k in max_turns allowed_tools; do
+  eq "$c: $k as in grill-asks-one-round" "$(grep "^$k:" "$ev/grill-asks-one-round/prompt.md")" "$(grep "^$k:" "$ev/$c/prompt.md")"
+done
+# precondition of the judged grader: the prompt must not tell the model what to do about small choices
+for lit in assum default 'small choice' reversible 'costly' 'hard to undo' 'sensible'; do
+  grep -qiF -- "$lit" <(awk '/^---$/{f++; next} f>=2' "$ev/$c/prompt.md") && bad "$c: prompt body holds '$lit'" || ok
+done
+g="$ev/$c/graders/grill-skill-loaded.md"
+rx match   "$g" input_match '{"skill":"ordo:grill"}'
+rx match   "$g" input_match '{"skill": "grill"}'
+rx nomatch "$g" input_match '{"skill":"ordo:refine"}'
+llm "$c: small-as-assumptions" "$ev/$c/graders/small-as-assumptions.md"
+llm "$c: waits-for-answers" "$ev/$c/graders/waits-for-answers.md"
+# the sibling grader of grill-asks-one-round stays a judged grader (it was reworded for small, correctable defaults)
+llm "grill-asks-one-round: waits-for-answers" "$ev/grill-asks-one-round/graders/waits-for-answers.md"
+
 # --- domain-skill-plugin: the architect must pick acme:house-style itself; the agent loads it and reports it ---
 c=domain-skill-plugin; case_basics $c dev-agent
 h=$(sandbox s1); eq "$c scaffold exit" 0 "$(run_scaffold $c "$h")"

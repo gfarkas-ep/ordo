@@ -24,7 +24,7 @@ A test earns its place only when it exercises behaviour: it runs the code, scrip
 A **seam** is the public boundary you test at, where you observe behaviour without reaching inside. Tests live at seams.
 
 **Test only at agreed seams.** Before the first test, write down the seams under test, each with one line on what it catches and what it misses.
-- Main session: propose them with the tier line and proceed unless the user objects.
+- Main session: propose them later in the same reply, never on the tier line, and proceed unless the user objects.
 - Subagent: use the seams in your brief. When the brief names none, return the question to the architect.
 
 ## Anti-patterns

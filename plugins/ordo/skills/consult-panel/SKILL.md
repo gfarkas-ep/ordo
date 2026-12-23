@@ -41,7 +41,7 @@ Re-plan: write a new plan file, point `Plan:` at it, keep the old file and mark 
 
 Skipped when `ordo plan_review: off` (switch rule: `ordo:workflow`): dispatch no dev, qa or po seat; the plan file is still written and saved and the user's approval is still required. The dev seat follows `plan_review` alone, never `ordo dev_helper_tier2`.
 
-Dispatch all three in parallel, in the foreground. Point them at the plan file path in `docs/plans/`, the spec and the relevant code; keep the prompts short. With no spec (a consult the user asked for without refine), skip the po seat and say so under Open decisions.
+Dispatch all three in parallel and wait for all three results before step 3; in an unattended run, do not end your turn while one still runs. Point them at the plan file path in `docs/plans/`, the spec and the relevant code; keep the prompts short. With no spec (a consult the user asked for without refine), skip the po seat and say so under Open decisions.
 
 Every seat prompt also carries the `ordo:goal` question rule: a question for the user is plain language, in the one form `<n>. <question, one sentence ending in "?"> — Recommended: <answer the user can accept with "yes">`; check the design document, ADRs and memory first; implementation detail is not a question.
 
@@ -53,9 +53,9 @@ Every seat prompt also says to tag a point `[wording]` only as the `[wording]` t
 `[wording]` means the finding is only about the phrasing of a doc, comment, message or name that no caller or user relies on; text a caller or user relies on (a heading a script parses, a hook line, an error message a test or user depends on) is behaviour. Text the model acts on (a skill, agent or prompt file) counts as behaviour only when the finding names a concrete wrong action the current wording causes; otherwise it is `[wording]`. A finding about how a message, comment, doc or name that no caller or user relies on is phrased (vague, unclear, misleading) is `[wording]`, never `[other]`; the architect fixes a one-line one in a file the task changed in the same round.
 <!-- END wording-tag -->
 
-- `ordo:dev`: "Review this plan as the implementer. Edit nothing. Report: tasks that are unclear or mis-sized, files or callers the plan missed, a simpler approach if one exists, and your estimate of the riskiest task. Under 400 words."
-- `ordo:qa`: "Review this plan as QA. Edit nothing. Report: whether the seams can catch the risks listed, missing failure cases, behaviours with no planned test, and how each task's verify step could pass while the behaviour is wrong. Under 400 words."
-- `ordo:po` (Mode A): "Review this plan against the spec. Edit nothing. Report: value and scope, proposed cuts and tasks that build beyond the measured gap, spec gaps, and escalations. Under 400 words."
+- `ordo:dev`: "Review this plan as the implementer. Edit nothing. Report: tasks that are unclear or mis-sized, files or callers the plan missed, a simpler approach if one exists, and your estimate of the riskiest task. Report every point that would change the plan. Be clear and brief."
+- `ordo:qa`: "Review this plan as QA. Edit nothing. Report: whether the seams can catch the risks listed, missing failure cases, behaviours with no planned test, and how each task's verify step could pass while the behaviour is wrong. Report every point that would change the plan. Be clear and brief."
+- `ordo:po` (Mode A): "Review this plan against the spec. Edit nothing. Report: value and scope, proposed cuts and tasks that build beyond the measured gap, spec gaps, and escalations. Report every point that would change the plan. Be clear and brief."
 
 ## 3. Synthesise
 

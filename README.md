@@ -19,7 +19,7 @@ ordo makes Claude Code work to a discipline: process sized by tier (a typo fix g
 | `ordo:consult-panel` | skill | Plan review by dev, qa and po before Tier 2 work; the plan is saved at `docs/plans/<date>-<slug>.md` with a Progress section and the decisions taken after the panel |
 | `ordo:decision` | skill | Records a decision as a short ADR in `docs/decisions/` |
 | `ordo:design` | skill | Drafts `docs/design.md` from the code in eight parts (versions, modules, layers, where code goes, conventions, known gaps, checks, design principles), shows it in full and saves it only after your approval |
-| `ordo:grill` | skill | Interviews you until a plan has no open questions, in rounds; a round of at most 4 fixed-choice questions comes as Claude Code's question dialog, otherwise as numbered text |
+| `ordo:grill` | skill | Interviews you until every costly or hard-to-undo decision is settled, in rounds, and lists the small defaults it picked for you to correct; a round of at most 4 fixed-choice questions comes as Claude Code's question dialog, otherwise as numbered text |
 | `ordo:eval-plan` | skill | Plans and budgets a paid or long eval run before it starts, compares the result with the plan after |
 | `ordo:goal` | skill | Goal discipline for the architect: one current goal, side-request rule, capped review rounds, plain questions with one recommendation |
 | `ordo:spike` | skill | Time-boxed exploration for work whose solution is unknown: after your yes it tries each approach in its own throwaway worktree, in parallel, with no tests, within a time limit, and ends in one ADR that recommends building or not building; nothing is merged |
@@ -246,7 +246,7 @@ Each key is a value setting that takes a positive integer (see Value settings), 
 
 Known limits:
 
-- A foreground helper blocks the session; only your Esc stops it.
+- When Claude Code makes a call wait, the helper blocks the session, and in an interactive session only your Esc stops it.
 - A live run of a hung command is not part of the plugin's tests.
 
 ## Parallel work
