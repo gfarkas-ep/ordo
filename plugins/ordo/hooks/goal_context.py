@@ -25,7 +25,7 @@ Prints only the workflow line when there is no ROADMAP.md, it is unreadable or n
 there is no section or it is empty. Always exits 0, never writes to stderr.
 
 Right after the workflow line (and before the goal block, even without a goal) it prints one
-line `ordo: switched off: <key> (<where>), ...` naming each of the 13 switch keys that is off
+line `ordo: switched off: <key> (<where>), ...` naming each of the 14 switch keys that is off
 at its winning level, in README order; <where> is `project CLAUDE.md` or `~/.claude/CLAUDE.md`.
 The project dir's CLAUDE.md beats $HOME/.claude/CLAUDE.md; no value at either level means on.
 The lines are read with switch_value() imported from guard_bash.py in this directory, so the
@@ -44,7 +44,7 @@ HEADER = "ordo: current goal (from ROADMAP.md). Load the ordo:goal skill before 
 TRUNCATED = "…(truncated, see ROADMAP.md)"
 SWITCH_KEYS = ("guard_hook", "git_rules", "eval_budget", "dev_helper_tier1", "dev_helper_tier2",
                "code_review_tier1", "code_review_tier2", "plan_review", "qa_check",
-               "po_acceptance_tier1", "po_acceptance_tier2", "stall_watch", "spike")
+               "po_acceptance_tier1", "po_acceptance_tier2", "stall_watch", "spike", "workflow_gate")
 MAX_LINES = 15
 MAX_BYTES = 1200
 # run index status table: the same rules as skills/projectrun/run_index.py parse() (format: run-folder.md)

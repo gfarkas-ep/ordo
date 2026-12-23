@@ -153,6 +153,23 @@ for t in Edit Write NotebookEdit; do
   denied && case $(reason) in *"rule run-protected:"*) true ;; *) false ;; esac && [ "$(last_outcome "toolu_e$t")" = '["denied","guard_bash","run-protected"]' ] \
     && ok "$t of a protected path: denied, outcome denied by guard_bash, rule run-protected" || bad "$t protected: $(last_outcome "toolu_e$t") [$out]"
 done
+# the workflow gate in a run (spec AC18, no run exemption): before ordo:workflow is loaded the run session's Edit and
+# Write are denied, with a denied line naming guard workflow_gate and rule workflow-gate; a helper's call is not
+loaded() { python3 -I -c 'import sys;sys.dont_write_bytecode=True;sys.path.insert(0,sys.argv[1]);import workflow_gate as w;sys.exit(0 if w.write_record(sys.argv[2]) else 1)' "$plugin/hooks" sess-1; }
+pe=$(pl PreToolUse Edit "$(jq -nc --arg p "$P/src/app.py" '{file_path:$p}')" toolu_wg1)
+fire "$pe"
+denied && case $(reason) in *"ordo:workflow"*"Skill tool"*) true ;; *) false ;; esac && [ "$(last_outcome toolu_wg1)" = '["denied","workflow_gate","workflow-gate"]' ] \
+  && ok "workflow gate in a run: the run session's Edit before the load is denied, outcome denied by workflow_gate, rule workflow-gate" || bad "gate Edit: $(last_outcome toolu_wg1) [$out]"
+g=$(printf '%s' "$pe" | ORDO_PROJECTRUN="$RF" python3 "$plugin/hooks/workflow_gate.py" gate 2>/dev/null)
+[ -n "$g" ] && [ "$g" = "$out" ] && ok "workflow gate and audit hook: the same deny for that Edit" || bad "gate [$g] audit [$out]"
+fire "$(pl PreToolUse Write "$(jq -nc --arg p "$P/src/new.py" '{file_path:$p,content:"x"}')" toolu_wg2)"
+denied && [ "$(last_outcome toolu_wg2)" = '["denied","workflow_gate","workflow-gate"]' ] && ok "workflow gate in a run: a Write before the load, denied line" || bad "gate Write: $(last_outcome toolu_wg2) [$out]"
+# a guard denial comes first: a `git commit` the run mode denies keeps the guard's rule (one denied line)
+fire "$(pl PreToolUse Bash '{"command":"git commit -m x"}' toolu_wg5)"
+[ "$(jq -sc '[.[] | select(.type == "outcome" and .tool_use_id == "toolu_wg5") | [.guard, .rule]]' "$AF")" = '[["guard_bash","run-path"]]' ] && ok "workflow gate in a run: a call the guard denies gets only the guard's denied line" || bad "guard first: $(jq -sc '[.[] | select(.tool_use_id == "toolu_wg5")]' "$AF")"
+fire "$(pl PreToolUse Edit "$(jq -nc --arg p "$P/src/app.py" '{file_path:$p}')" toolu_wg3 agent-a9 ordo:dev)"
+[ -z "$out" ] && [ "$(last_outcome toolu_wg3)" = '[null,null,null]' ] && ok "workflow gate in a run: a helper's Edit passes, no outcome yet (near miss)" || bad "gate helper: [$out] $(last_outcome toolu_wg3)"
+loaded && ok "fixture: the run session has loaded ordo:workflow" || bad "fixture: no record written"
 fire "$(pl PreToolUse Edit "$(jq -nc --arg p "$P/src/app.py" '{file_path:$p}')" toolu_eok)"
 [ -z "$out" ] && [ "$(last_outcome toolu_eok)" = '[null,null,null]' ] && ok "an Edit of a normal file: not denied, no outcome yet (near miss)" || bad "Edit normal: [$out] $(last_outcome toolu_eok)"
 for f in "$P/CLAUDE.md" "$P/src/app.py"; do
@@ -177,6 +194,9 @@ mkdir -p "$work/brk"; cp "$plugin/hooks/"{audit_hook,guard_bash,guard_run}.py "$
 printf '\ndef run_check(*a, **k):\n    raise RuntimeError("injected")\n' >> "$work/brk/guard_run.py"
 out=$(printf '%s' "$(pl PreToolUse Bash '{"command":"git status"}' toolu_e1)" | ORDO_PROJECTRUN="$RF" python3 "$work/brk/audit_hook.py" 2>/dev/null)
 denied && [ "$(last_outcome toolu_e1)" = '["denied","guard_bash","run-error"]' ] && ok "a guard error: denied as run-error in the audit too" || bad "run-error: $(last_outcome toolu_e1) out=[$out]"
+# that copy has no workflow_gate.py: the gate's part fails open, as the gate does (a session with no record, an Edit)
+out=$(printf '%s' "$(jq -c '.session_id = "sess-nogate"' <<<"$(pl PreToolUse Edit "$(jq -nc --arg p "$P/src/app.py" '{file_path:$p}')" toolu_e2)")" | ORDO_PROJECTRUN="$RF" python3 "$work/brk/audit_hook.py" 2>/dev/null)
+[ -z "$out" ] && [ "$(last_outcome toolu_e2)" = '[null,null,null]' ] && [ "$(jq -r .tool_use_id <<<"$(line "$(nlines)")")" = toolu_e2 ] && ok "workflow_gate.py cannot be imported: the call line is written, no deny" || bad "gate import failure: [$out] $(last_outcome toolu_e2)"
 
 # ---------------------------------------------------------------- agent lines, not completed (AC40, AC41)
 fire "$(pl SubagentStart "" '{}' "" agent-a2 ordo:qa)"
@@ -316,6 +336,7 @@ fire "$(pl SubagentStop "" '{}' "" agent-u9 ordo:qa)"
 fire "$(pl PreToolUse Bash '{"command":"curl -H \"Authorization: Bearer abc123def456ghi789\" https://x"}' toolu_k6 "" "" "$W/$NAME-card-checkout")"
 fire "$(pl PreToolUse Bash '{"command":"python3 -m unittest"}' toolu_k7 "" "" "$W/$NAME-product-search")"           # failed: no block
 fire "$(jq -c '. + {error:"Exit code 1"}' <<<"$(pl PostToolUseFailure Bash '{"command":"python3 -m unittest"}' toolu_k7 "" "" "$W/$NAME-product-search")")"
+fire "$(pl PreToolUse Edit '{"file_path":"/x/app.py"}' toolu_k8 "" "" "$W/$NAME-product-search")"               # workflow gate: listed, not counted
 fire "$(pl PreToolUse Bash "$(jq -nc --arg c "python3 -I $skill/audit.py blocks $RF --agent agent-c1=card-checkout --limit 2" '{command:$c}')" toolu_kb)"
 printf 'quoted\n' | python3 -I "$skill/decision_log.py" append "$RF" --item product-search --task audit --plan-line p --asked a \
   --choice "blocked call: Bash denied (rule run-push), audit line 2, tool_use_id toolu_k1, agent run session" --excerpt - >/dev/null
@@ -324,7 +345,9 @@ printf 'quoted\n' | python3 -I "$skill/decision_log.py" append "$RF" --item run 
   --choice "blocked call: Read not completed, tool_use_id toolu_k2x" --excerpt - >/dev/null
 au blocks "$RF" --agent agent-c1=card-checkout --limit 2
 [ "$arc" = 0 ] && ok "blocks: exit 0" || bad "blocks: rc=$arc [$aout]"
-[ "$(grep -c '^block:' <<<"$aout")" = 5 ] && ok "blocks: the five blocked calls, none of the allowed ones nor the open blocks call" || bad "blocks count: $aout"
+[ "$(grep -c '^block:' <<<"$aout")" = 6 ] && ok "blocks: the six blocked calls (a workflow-gate deny among them), none of the allowed ones nor the open blocks call" || bad "blocks count: $aout"
+grep -qx "  choice: blocked call: Edit denied (rule workflow-gate), audit line [0-9]*, tool_use_id toolu_k8, agent run session" <<<"$aout" \
+  && grep -q '^block: line [0-9]*, item product-search, log none' <<<"$aout" && ok "blocks: a workflow-gate deny is listed, for its item, so the audit stays traceable" || bad "blocks k8: $aout"
 # each block's line number holds the call with the tool_use_id its choice names (checked against the file itself)
 while IFS= read -r l; do
   k=$(sed -n 's/^block: line \([0-9]*\),.*/\1/p' <<<"$l"); u=$(grep -A1 -F "$l" <<<"$aout" | sed -n 's/.*tool_use_id \([^ ,]*\).*/\1/p')
@@ -341,7 +364,7 @@ grep -qx "  input: /x/outside/notes.md" <<<"$aout" && ok "blocks: the input line
 # the args line is what the run copies into decision_log.py append: ids and names only, never the call's text
 grep -qxF '  args: --item product-search --task audit --choice "blocked call: Bash denied (rule run-tag), audit line 4, tool_use_id toolu_k2, agent run session" --excerpt-audit 4' <<<"$aout" && ok "blocks: the args line is the ready decision_log.py arguments, with the audit line" || bad "blocks args k2: $aout"
 grep -q '^  args: --item run --task audit --choice "blocked call: WebFetch denied\|^  args: --item run --task audit --choice "blocked call: WebFetch not completed' <<<"$aout" && ok "blocks: a call tied to no item logs for item run" || bad "blocks args no item: $aout"
-[ "$(grep -c '^  args: ' <<<"$aout")" = 5 ] && ok "blocks: one args line per block" || bad "blocks args count: $aout"
+[ "$(grep -c '^  args: ' <<<"$aout")" = 6 ] && ok "blocks: one args line per block" || bad "blocks args count: $aout"
 grep '^  args: ' <<<"$aout" | grep -q 'git tag v1\|notes.md\|x.example' && bad "blocks: an args line holds the call's text" || ok "blocks: no args line holds the call's text"
 for c in "count: product-search 2" "count: card-checkout 2" "count: no item 1" "limit: product-search 2 of 2 blocks, rule run-tag" "limit: card-checkout 2 of 2 blocks, rule no allow rule or cut off"; do
   grep -qxF "$c" <<<"$aout" && ok "blocks: $c" || bad "blocks: no [$c] in [$aout]"
@@ -353,6 +376,14 @@ for a in "--limit 0" "--limit x" "--lim 2" "--agent c1" "--agent c1=Bad" "stray"
   # shellcheck disable=SC2086  # the words are the arguments under test
   au blocks "$RF" $a; [ "$arc" = 2 ] || bad "blocks $a: rc=$arc"
 done; ok "blocks: bad options are a usage error"
+# (count: product-search 2 above: the workflow-gate deny of that item is not counted; the no-allow-rule block of card-checkout is)
+# only workflow-gate denies: listed, no count line, no limit line, and not `blocks: none`
+project; genesis
+fire "$(pl PreToolUse Write '{"file_path":"/x/a.py","content":"x"}' toolu_w1 "" "" "$P/.claude/worktrees/$NAME-card-checkout")"
+fire "$(pl PreToolUse Write '{"file_path":"/x/b.py","content":"x"}' toolu_w2 "" "" "$P/.claude/worktrees/$NAME-card-checkout")"
+au blocks "$RF" --limit 1
+[ "$arc" = 0 ] && [ "$(grep -c '^block:' <<<"$aout")" = 2 ] && ! grep -q '^count:\|^limit:\|^blocks: none' <<<"$aout" \
+  && ok "blocks: workflow-gate denies alone are listed but count toward no limit (--limit 1)" || bad "gate-only blocks: rc=$arc [$aout]"
 project; genesis; au blocks "$RF"; [ "$arc" = 0 ] && [ "$aout" = "blocks: none" ] && ok "blocks: none on a chain without blocks" || bad "no blocks: [$aout]"
 # a run-session call still open when a blocks call reconciles, then allowed: its allowed is its outcome, no block
 bk=$(jq -nc --arg c "python3 -I $skill/audit.py blocks $RF" '{command:$c}')
@@ -398,12 +429,12 @@ for ev in SubagentStart SubagentStop; do
   [ "$(jq -c ".hooks.$ev | last" "$hj")" = '{"hooks":['"$AE"']}' ] && ok "hooks.json: $ev audit entry, no matcher, last" || bad "hooks.json $ev: $(jq -c ".hooks.$ev | last" "$hj")"
 done
 [ "$(jq '[.hooks[][] | .hooks[] | select(.command | contains("audit_hook.py"))] | length' "$hj")" = 5 ] && ok "hooks.json: the audit hook on exactly those five events" || bad "hooks.json: audit hook count"
-python3 -I - "$plugin/hooks/audit_hook.py" <<'PY' && ok "audit_hook.py imports only the standard library and guard_bash" || bad "audit_hook.py imports a non-stdlib module"
+python3 -I - "$plugin/hooks/audit_hook.py" <<'PY' && ok "audit_hook.py imports only the standard library, guard_bash and workflow_gate" || bad "audit_hook.py imports a non-stdlib module"
 import ast, sys
 tree = ast.parse(open(sys.argv[1]).read())
 mods = {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
 mods |= {n.module.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module and n.level == 0}
-sys.exit(1 if sorted(m for m in mods if m not in sys.stdlib_module_names and m != "guard_bash") else 0)
+sys.exit(1 if sorted(m for m in mods if m not in sys.stdlib_module_names and m not in ("guard_bash", "workflow_gate")) else 0)
 PY
 # the registered command starts no python without the marker (a python3 stub on PATH records each start), and exits 0
 cmd=$(jq -r '.hooks.PreToolUse | last | .hooks[0].command' "$hj")

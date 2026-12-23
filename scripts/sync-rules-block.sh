@@ -23,7 +23,14 @@ for s in shared/*.md; do
 done
 [ "${#blocks[@]}" -gt 0 ] || die "no block in shared/"
 [ -s "$tpl" ] && [ "$(grep -c '' "$tpl")" = 1 ] || die "$tpl must hold exactly one line"
-gen=$(mktemp -d); trap 'rm -rf "$gen"' EXIT
+gen=$(mktemp -d)
+cleanup() {
+  st=$?
+  rm -rf "$gen"
+  [ "$st" != 0 ] || [ "${finished:-}" = 1 ] || exit 3  # bash 3.2: an abort under set -e reaches the trap with $? 0
+  exit "$st"
+}
+trap cleanup EXIT
 sed -n 's/.*\(`\[wording\]` means .*\) `\[architecture\]` means .*/\1/p' shared/findings-and-rounds.md > "$gen/wording-tag.md"
 [ "$(grep -c '' "$gen/wording-tag.md")" = 1 ] || die "shared/findings-and-rounds.md: no [wording] sentences before the [architecture] ones"
 blocks+=("wording-tag|findings-and-rounds|$gen/wording-tag.md")
@@ -69,3 +76,4 @@ for f in "${files[@]}"; do
   cmp -s "$tmp" "$f" || cat "$tmp" > "$f"   # keep the file mode
   rm -f "$tmp"
 done
+finished=1

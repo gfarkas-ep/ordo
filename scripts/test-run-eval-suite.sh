@@ -8,9 +8,12 @@ tmp_root=${TMPDIR:-/tmp}
 tmp_root=${tmp_root%/}
 work=$(mktemp -d "$tmp_root/suite-test.XXXXXX")
 cleanup() {
+  st=$?
   if [ -n "${work:-}" ] && [ -d "$work" ] && [ "${work#"$tmp_root"/}" != "$work" ]; then
     rm -r "$work"
   fi
+  [ "$st" != 0 ] || [ "${finished:-}" = 1 ] || exit 3  # bash 3.2: an abort under set -e reaches the trap with $? 0
+  exit "$st"
 }
 trap cleanup EXIT
 
@@ -224,4 +227,5 @@ for o in --batch --out-dir --summarize; do
 done
 
 echo
+finished=1
 if [ "$fails" -eq 0 ]; then echo "all tests passed"; else echo "$fails test(s) failed"; exit 1; fi

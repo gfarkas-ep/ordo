@@ -9,9 +9,12 @@ tmp_root=${TMPDIR:-/tmp}
 tmp_root=${tmp_root%/}
 work=$(mktemp -d "$tmp_root/goal-test.XXXXXX")
 cleanup() {
+  st=$?
   if [ -n "${work:-}" ] && [ -d "$work" ] && [ "${work#"$tmp_root"/}" != "$work" ]; then
     rm -r "$work"
   fi
+  [ "$st" != 0 ] || [ "${finished:-}" = 1 ] || exit 3  # bash 3.2: an abort under set -e reaches the trap with $? 0
+  exit "$st"
 }
 trap cleanup EXIT
 
@@ -72,9 +75,9 @@ check "ordo guard_hook: off in project CLAUDE.md is named in the switched-off li
 ordo: switched off: guard_hook (project CLAUDE.md)
 $GOALOUT"
 
-# AC4: all 13 switch keys: `ordo <key>: off` is named, the old plugin prefix (built in parts) is ignored
+# AC4: all 14 switch keys: `ordo <key>: off` is named, the old plugin prefix (built in parts) is ignored
 OLDP=ro; OLDP+=les
-for key in guard_hook git_rules eval_budget dev_helper_tier1 dev_helper_tier2 code_review_tier1 code_review_tier2 plan_review qa_check po_acceptance_tier1 po_acceptance_tier2 stall_watch spike; do
+for key in guard_hook git_rules eval_budget dev_helper_tier1 dev_helper_tier2 code_review_tier1 code_review_tier2 plan_review qa_check po_acceptance_tier1 po_acceptance_tier2 stall_watch spike workflow_gate; do
   d=$(fixture "swkey_$key")
   printf "$GOALMD" > "$d/ROADMAP.md"
   printf 'ordo %s: off\n' "$key" > "$d/CLAUDE.md"
@@ -613,16 +616,16 @@ check "cwd that does not exist: only the workflow line" "$d" "$(json_cwd "$d/nop
 # hooks.json: PreToolUse entries equal a pinned value; the usage hook's other entries present
 U='{"type":"command","command":"python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/usage_log.py\"","timeout":5}'
 AU='{"type":"command","command":"[ -z \"$ORDO_PROJECTRUN\" ] || python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/audit_hook.py\"","timeout":10}'
-want='[{"hooks":[{"command":"python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/guard_bash.py\"","timeout":10,"type":"command"}],"matcher":"Bash|Edit|Write|NotebookEdit"},{"hooks":['"$(printf '%s' "$U" | jq -S -c .)"'],"matcher":"Skill|Agent|Bash|Monitor"},{"hooks":['"$(printf '%s' "$AU" | jq -S -c .)"'],"matcher":"*"}]'
+want='[{"hooks":[{"command":"python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/guard_bash.py\"","timeout":10,"type":"command"},{"command":"python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/workflow_gate.py\" gate","timeout":5,"type":"command"}],"matcher":"Bash|Edit|Write|NotebookEdit"},{"hooks":['"$(printf '%s' "$U" | jq -S -c .)"'],"matcher":"Skill|Agent|Bash|Monitor"},{"hooks":['"$(printf '%s' "$AU" | jq -S -c .)"'],"matcher":"*"}]'
 got=$(jq -S -c '.hooks.PreToolUse' "$root/plugins/ordo/hooks/hooks.json")
 [ "$want" = "$got" ] && pass "PreToolUse entries equal the pinned value" || fail "PreToolUse entries differ from the pinned value: $got"
 ss=$(jq -c '.hooks.SessionStart' "$root/plugins/ordo/hooks/hooks.json")
-[ "$ss" = '[{"matcher":"startup|resume|compact","hooks":[{"type":"command","command":"python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/goal_context.py\"","timeout":5},{"type":"command","command":"python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/settings_check.py\"","timeout":5}]},{"matcher":"startup|clear","hooks":['"$U"']}]' ] \
+[ "$ss" = '[{"matcher":"startup|resume|compact","hooks":[{"type":"command","command":"python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/goal_context.py\"","timeout":5},{"type":"command","command":"python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/settings_check.py\"","timeout":5}]},{"matcher":"startup|clear","hooks":['"$U"']},{"hooks":[{"type":"command","command":"python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/workflow_gate.py\" reset","timeout":5}]}]' ] \
   && pass "SessionStart entries" || fail "SessionStart entries: $ss"
 se=$(jq -c '.hooks.SessionEnd' "$root/plugins/ordo/hooks/hooks.json")
-[ "$se" = '[{"hooks":['"$U"']}]' ] && pass "SessionEnd entry" || fail "SessionEnd entry: $se"
+[ "$se" = '[{"hooks":['"$U"']},{"hooks":[{"type":"command","command":"python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/workflow_gate.py\" reset","timeout":5}]}]' ] && pass "SessionEnd entries" || fail "SessionEnd entry: $se"
 pa=$(jq -c '.hooks.PostToolUse' "$root/plugins/ordo/hooks/hooks.json")
-[ "$pa" = '[{"matcher":"Agent|Skill|Bash|Monitor","hooks":['"$U"']},{"matcher":"*","hooks":['"$AU"']}]' ] && pass "PostToolUse entries" || fail "PostToolUse entry: $pa"
+[ "$pa" = '[{"matcher":"Agent|Skill|Bash|Monitor","hooks":['"$U"']},{"matcher":"Skill","hooks":[{"type":"command","command":"python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/workflow_gate.py\" record","timeout":5}]},{"matcher":"*","hooks":['"$AU"']}]' ] && pass "PostToolUse entries" || fail "PostToolUse entry: $pa"
 pf=$(jq -c '.hooks.PostToolUseFailure' "$root/plugins/ordo/hooks/hooks.json")
 [ "$pf" = '[{"matcher":"Agent|Skill|Bash|Monitor","hooks":['"$U"']},{"matcher":"*","hooks":['"$AU"']}]' ] && pass "PostToolUseFailure entries" || fail "PostToolUseFailure entries: $pf"
 for ev in PermissionRequest PermissionDenied; do
@@ -635,4 +638,5 @@ for ev in SubagentStart SubagentStop; do
 done
 
 echo
+finished=1
 if [ "$fails" -eq 0 ]; then echo "all passed"; else echo "$fails failed"; exit 1; fi

@@ -83,7 +83,8 @@ keys = {"skill": ({"time", "kind", "name", "result", "version", "off"}, {"sessio
         "settings": ({"time", "kind", "settings"}, {"session"})}
 scripts = {"stall-check", "usage-report"}
 sw = {"guard_hook", "git_rules", "eval_budget", "dev_helper_tier1", "dev_helper_tier2", "code_review_tier1",
-      "code_review_tier2", "plan_review", "qa_check", "po_acceptance_tier1", "po_acceptance_tier2", "stall_watch", "spike"}
+      "code_review_tier2", "plan_review", "qa_check", "po_acceptance_tier1", "po_acceptance_tier2", "stall_watch", "spike",
+      "workflow_gate"}
 verdicts = {"APPROVED", "CHANGES", "PASS", "FAIL", "ACCEPTED", "REJECTED", "ESCALATE"}
 bad = []
 n = 0
@@ -188,7 +189,7 @@ if [ "${outs[0]}" = "${outs[1]}" ] && [ "${outs[1]}" = "${outs[2]}" ] && ! grep 
 else fail "AC6 session-start output differs"; fi
 rm -f "$proj/ROADMAP.md"
 keys=$(python3 -I -c 'import sys;sys.dont_write_bytecode=True;sys.path.insert(0,sys.argv[1]);import goal_context as g;print(len(g.SWITCH_KEYS),"usage_log" in g.SWITCH_KEYS)' "$root/plugins/ordo/hooks")
-[ "$keys" = "13 False" ] && pass "AC6 goal_context still checks exactly 13 keys, none is usage_log" || fail "AC6 SWITCH_KEYS: $keys"
+[ "$keys" = "14 False" ] && pass "AC6 goal_context checks exactly 14 keys, none is usage_log" || fail "AC6 SWITCH_KEYS: $keys"
 
 # ---- AC7/AC13: skill lines, own list only
 reset_log; clear_switches; set_proj 'ordo usage_log: on\nordo qa_check: off\nordo guard_hook: off\n'; set_global 'ordo eval_budget: off\nordo plan_review: on\n'
@@ -781,13 +782,13 @@ after=$(cd "$d" && find . | sort)
 hj="$root/plugins/ordo/hooks/hooks.json"
 ss=$(jq -c '.hooks.SessionStart[1]' "$hj")
 [ "$ss" = '{"matcher":"startup|clear","hooks":[{"type":"command","command":"python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/usage_log.py\"","timeout":5}]}' ] && pass "hooks.json: SessionStart usage_log entry (startup|clear)" || fail "SessionStart[1]: $ss"
-se=$(jq -c '.hooks.SessionEnd' "$hj")
+se=$(jq -c '[.hooks.SessionEnd[0]]' "$hj")
 [ "$se" = '[{"hooks":[{"type":"command","command":"python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/usage_log.py\"","timeout":5}]}]' ] && pass "hooks.json: SessionEnd usage_log entry" || fail "SessionEnd: $se"
 UE='{"type":"command","command":"python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/usage_log.py\"","timeout":5}'
 pt=$(jq -c '.hooks.PreToolUse[1]' "$hj")
 [ "$pt" = '{"matcher":"Skill|Agent|Bash|Monitor","hooks":['"$UE"']}' ] && pass "hooks.json: PreToolUse usage_log entry (Skill|Agent|Bash|Monitor), after the guard's Bash entry" || fail "PreToolUse[1]: $pt"
 pg=$(jq -c '.hooks.PreToolUse[0]' "$hj")
-[ "$pg" = '{"matcher":"Bash|Edit|Write|NotebookEdit","hooks":[{"type":"command","command":"python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/guard_bash.py\"","timeout":10}]}' ] && [ "$(jq '.hooks.PreToolUse|length' "$hj")" = 3 ] && pass "hooks.json: the guard's PreToolUse entry is first and unchanged (the audit hook's is third, scripts/test-audit.sh)" || fail "PreToolUse[0]: $pg"
+[ "$pg" = '{"matcher":"Bash|Edit|Write|NotebookEdit","hooks":[{"type":"command","command":"python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/guard_bash.py\"","timeout":10},{"type":"command","command":"python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/workflow_gate.py\" gate","timeout":5}]}' ] && [ "$(jq '.hooks.PreToolUse|length' "$hj")" = 3 ] && pass "hooks.json: the guard's PreToolUse entry is first, the guard command listed first and unchanged, the workflow gate next to it (the audit hook's is third, scripts/test-audit.sh)" || fail "PreToolUse[0]: $pg"
 for ev in PostToolUse PostToolUseFailure; do
   pa=$(jq -c "[.hooks.${ev}[0]]" "$hj")
   [ "$pa" = '[{"matcher":"Agent|Skill|Bash|Monitor","hooks":['"$UE"']}]' ] && pass "hooks.json: $ev Agent|Skill|Bash|Monitor usage_log entry" || fail "$ev: $pa"

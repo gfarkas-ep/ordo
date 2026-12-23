@@ -52,7 +52,9 @@ text holds the call's tool_use_id, `none` when it is not logged yet. The args li
 the audit line number only, never the call's text): the run copies it as it stands and adds the fixed ones, so a block
 is logged without the call's text ever on a command line (decision_log.py --excerpt-audit reads the audit line itself). Then `count: <item> <k>` per item with a block
 (`no item` too), and with --limit N one `limit: <item> <k> of <N> blocks, rule <rule of its N-th block>` line per item
-at or over N (never for `no item`). No block: `blocks: none`. blocks writes nothing.
+at or over N (never for `no item`). A `denied` call with rule `workflow-gate` (the workflow gate: ordo:workflow not
+loaded yet) is listed as a block but counts toward no `count:` or `limit:` line. No block: `blocks: none`. blocks
+writes nothing.
 
 session prints the run session's ID, for the transcript archive (the run cannot `echo "$CLAUDE_CODE_SESSION_ID"`: denied
 under dontAsk): the `session_id` of the last call line with no agent ID, which is this call's own line, written by the
@@ -82,6 +84,7 @@ AGENT = re.compile(r"([A-Za-z0-9_-]{1,128})=([a-z0-9][a-z0-9-]{0,63})", re.ASCII
 HERE = os.path.dirname(os.path.abspath(__file__))
 VIEW = "audit-view.txt"
 INPUT_MAX = 300
+GATE_RULE = "workflow-gate"  # the rule of a workflow gate deny (hooks/audit_hook.py): listed, never counted
 
 
 class Broken(Exception):
@@ -335,15 +338,16 @@ def blocks(run, agents, limit):
             uid = r.get("tool_use_id")  # a later allowed, failed or denied is the outcome over a not completed written while
             if uid not in outcomes or outcomes[uid].get("outcome") == "not completed":  # the call was still open
                 outcomes[uid] = r
-    counts, nth = {}, {}
+    counts, nth, listed = {}, {}, False
     for k, c in calls:
         o = outcomes.get(c["tool_use_id"])
         if not o or o.get("outcome") not in ("denied", "not completed"):
             continue
-        item = item_of(c, agents, items, run)
-        counts[item] = counts.get(item, 0) + 1
-        if counts[item] == limit:
-            nth[item] = o.get("rule") or "no allow rule or cut off"
+        item, listed = item_of(c, agents, items, run), True
+        if o.get("rule") != GATE_RULE:  # a workflow-gate deny is listed, never counted: load the skill and retry
+            counts[item] = counts.get(item, 0) + 1
+            if counts[item] == limit:
+                nth[item] = o.get("rule") or "no allow rule or cut off"
         uid = c["tool_use_id"]
         held = re.compile(r"(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])" % re.escape(uid))  # toolu_b1 is not in toolu_b10
         entry = next((e.split("\n", 1)[0][3:] for e in log if e.startswith("## D-") and held.search(e)), "none")
@@ -357,7 +361,7 @@ def blocks(run, agents, limit):
         print("  input: %s" % (text if len(text) <= INPUT_MAX else text[:INPUT_MAX] + "..."))
         print('  args: --item %s --task audit --choice "%s" --excerpt-audit %d'
               % ("run" if item == "no item" else item, choice, k))
-    if not counts:
+    if not listed:
         print("blocks: none")
     order = [i for i in items if i in counts] + sorted(i for i in counts if i not in items and i != "no item")
     for item in order + (["no item"] if "no item" in counts else []):

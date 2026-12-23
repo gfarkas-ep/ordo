@@ -1,5 +1,5 @@
 {
-  "description": "Hard-denies git rebase, pull --rebase, force pushes and recursive rm of / or home in Bash; prints the workflow line and the ROADMAP.md current goal at session start, and a notice for each invalid value-setting line; writes a local usage log only when `ordo usage_log: on` (see README); in a project run (`ORDO_PROJECTRUN` set) writes a hash-chained audit log of every tool call outside the project; a mod draws the ordo badge under the status line.",
+  "description": "Hard-denies git rebase, pull --rebase, force pushes and recursive rm of / or home in Bash; prints the workflow line and the ROADMAP.md current goal at session start, and a notice for each invalid value-setting line; until the main session loads `ordo:workflow`, reminds it on each user message and denies its Edit, Write and `git commit` calls (the workflow gate, off with `ordo workflow_gate: off`; a per-session record in `~/.config/ordo/workflow-gate/`, see README); writes a local usage log only when `ordo usage_log: on` (see README); in a project run (`ORDO_PROJECTRUN` set) writes a hash-chained audit log of every tool call outside the project; a mod draws the ordo badge under the status line.",
   "modules": ["./badge.mjs"],
   "hooks": {
     "PreToolUse": [
@@ -10,6 +10,11 @@
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/guard_bash.py\"",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/workflow_gate.py\" gate",
+            "timeout": 5
           }
         ]
       },
@@ -59,6 +64,15 @@
             "timeout": 5
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/workflow_gate.py\" reset",
+            "timeout": 5
+          }
+        ]
       }
     ],
     "SessionEnd": [
@@ -67,6 +81,15 @@
           {
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/usage_log.py\"",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/workflow_gate.py\" reset",
             "timeout": 5
           }
         ]
@@ -84,12 +107,33 @@
         ]
       },
       {
+        "matcher": "Skill",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/workflow_gate.py\" record",
+            "timeout": 5
+          }
+        ]
+      },
+      {
         "matcher": "*",
         "hooks": [
           {
             "type": "command",
             "command": "[ -z \"$ORDO_PROJECTRUN\" ] || python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/audit_hook.py\"",
             "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/workflow_gate.py\" remind",
+            "timeout": 5
           }
         ]
       }

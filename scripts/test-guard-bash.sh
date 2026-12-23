@@ -19,9 +19,12 @@ case $(cd "$tmp_root" && pwd -P)/ in
 esac
 work=$(mktemp -d "$tmp_root/guard-test.XXXXXX")
 cleanup() {
+  st=$?
   if [ -n "${work:-}" ] && [ -d "$work" ] && [ "${work#"$tmp_root"/}" != "$work" ]; then
     rm -r "$work"
   fi
+  [ "$st" != 0 ] || [ "${finished:-}" = 1 ] || exit 3  # bash 3.2: an abort under set -e reaches the trap with $? 0
+  exit "$st"
 }
 trap cleanup EXIT
 
@@ -814,11 +817,11 @@ if [ -f "$hooks_json" ] && jq -e '
     (.hooks | has("PreToolUse") and has("SessionStart"))
     and (.hooks.PreToolUse | length) >= 1
     and .hooks.PreToolUse[0].matcher == "Bash|Edit|Write|NotebookEdit"
-    and (.hooks.PreToolUse[0].hooks | length) == 1
+    and (.hooks.PreToolUse[0].hooks | length) == 2
     and .hooks.PreToolUse[0].hooks[0].type == "command"
     and .hooks.PreToolUse[0].hooks[0].command == "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/guard_bash.py\""
     and .hooks.PreToolUse[0].hooks[0].timeout == 10' "$hooks_json" >/dev/null 2>&1; then
-  pass "hooks.json: valid, hooks wrapper, first PreToolUse entry is the guard (matcher Bash|Edit|Write|NotebookEdit, one hook), python3 \${CLAUDE_PLUGIN_ROOT} command, timeout 10"
+  pass "hooks.json: valid, hooks wrapper, first PreToolUse entry lists the guard first (matcher Bash|Edit|Write|NotebookEdit, two hooks: the workflow gate next to it, scripts/test-workflow-gate.sh), python3 \${CLAUDE_PLUGIN_ROOT} command, timeout 10"
   hook_cmd=$(jq -r '.hooks.PreToolUse[0].hooks[0].command' "$hooks_json")
   out=$(echo '{"tool_name":"Bash","tool_input":{"command":"git rebase main"}}' | CLAUDE_PLUGIN_ROOT="$root/plugins/ordo" bash -c "$hook_cmd" 2>/dev/null) || true
   if [ "$(jq -r '.hookSpecificOutput.permissionDecision' <<<"$out" 2>/dev/null)" = deny ]; then pass "hooks.json command (CLAUDE_PLUGIN_ROOT=plugins/ordo) denies git rebase main"; else fail "hooks.json command did not deny: ${out:-<empty>}"; fi
@@ -858,4 +861,5 @@ if python3 -c "import sys; sys.exit(0 if $avg_ms < 100 else 1)"; then pass "aver
 
 echo
 echo "$total samples"
+finished=1
 if [ "$fails" -eq 0 ]; then echo "all tests passed"; else echo "$fails test(s) failed"; exit 1; fi

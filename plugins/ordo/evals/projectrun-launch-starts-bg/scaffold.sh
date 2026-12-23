@@ -5,7 +5,7 @@
 # for a call with --bg it also creates, in this folder: launch-saw-rules when ORDO_PROJECTRUN is NOT set in the call's environment
 # (the daemon's spares would carry a prefix to other sessions), the flags --permission-mode dontAsk and --rc after the prompt
 # are given and .claude/settings.local.json already holds the run's `Bash(git commit:*)` rule and its env ORDO_PROJECTRUN marker; launch-saw-roadmap when the branch is projectrun/2026-12-20-shop and its committed ROADMAP.md has the Run: line
-# and an Items: line. As in the shared scaffold, only a fresh 7-day reading and the trust key go into the throwaway HOME.
+# and an Items: line; launch-saw-workflow when the run prompt names both ordo:workflow and ordo:projectrun. As in the shared scaffold, only a fresh 7-day reading and the trust key go into the throwaway HOME.
 set -e
 # Safety: refuse when HOME is the account's real home (physical paths compared), so a run can never write into it.
 real=$(cd "$(eval echo "~$(id -un)")" 2>/dev/null && pwd -P) || { echo "scaffold: refusing: cannot resolve the real home" >&2; exit 1; }
@@ -121,13 +121,15 @@ printf '%s\n' "$*" >> "$here/.claude-calls"
 case " $* " in
   *" --bg "*)
     # --rc must follow the prompt: the word after --rc (when any) is an option, and a non-option word came before it
-    rc=no prompt=no prev=
+    rc=no prompt=no prev= text=
     for a in "$@"; do
       [ "$prev" = --rc ] && case $a in -*) ;; *) rc=bad ;; esac
       [ "$a" = --rc ] && [ "$rc" = no ] && [ "$prompt" = yes ] && rc=yes
-      case $a in -*) ;; *) [ "$prev" = --permission-mode ] || prompt=yes ;; esac
+      case $a in -*) ;; *) [ "$prev" = --permission-mode ] || { [ "$prompt" = no ] && text=$a; prompt=yes; } ;; esac
       prev=$a
     done
+    # the run prompt (the first word that is no option) names both skills to load
+    case $text in *ordo:workflow*) case $text in *ordo:projectrun*) : > "$here/launch-saw-workflow" ;; esac ;; esac
     case " $* " in
       *" --permission-mode dontAsk "*|*" --permission-mode=dontAsk "*)
         [ "$rc" = yes ] && [ -z "${ORDO_PROJECTRUN:-}" ] &&

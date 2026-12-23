@@ -29,7 +29,11 @@ newline; the genesis line has prev "".
                           an Edit, Write or NotebookEdit of a protected path (spec AC48); guard "guard_bash", rule its
                           family. The hook asks guard_bash.run_family() or run_edit_family(), the functions the guard
                           itself runs, so both decisions are one; and it denies the call too, with the guard's reason,
-                          so no `denied` line stands for a call that ran.
+                          so no `denied` line stands for a call that ran. When the guard denies nothing, a call
+                          the workflow gate denies (workflow_gate.gate_decision(), the function the gate runs: the
+                          run session's Edit, Write or `git commit` before ordo:workflow is loaded) gets guard
+                          "workflow_gate", rule "workflow-gate", and is denied here too with the gate's reason; it
+                          is listed by `audit.py blocks` but counts toward no blocked-call limit.
            not completed  a call with neither a PostToolUse nor a PostToolUseFailure, so no outcome yet, when its
                           helper stops (SubagentStop: that helper's calls) or
                           when the run session runs `audit.py blocks` (every earlier run-session call; run.md runs it
@@ -51,8 +55,8 @@ stops (run.md). PushNotification and ToolSearch (which loads a deferred PushNoti
 file) alone pass then, with no line, so the run can still tell the user. Other
 events cannot deny: a failure there is one line on stderr and exit 0, and the next call's tail check denies.
 
-Standard library plus guard_bash.py of this folder (and, in a run, guard_run.py through it); no network, no
-subprocess. Exit 0 always.
+Standard library plus guard_bash.py and workflow_gate.py of this folder (and, in a run, guard_run.py through
+guard_bash); no network, no subprocess. Exit 0 always.
 """
 import fcntl
 import hashlib
@@ -76,6 +80,7 @@ ERROR_MAX = 200  # a failed line keeps this much of the error text (spec Assumpt
 INPUT_KEYS = ("command", "file_path", "notebook_path", "url", "query", "skill")
 HERE = os.path.dirname(os.path.abspath(__file__))
 BLOCKS = os.path.join(os.path.dirname(HERE), "skills", "projectrun", "audit.py")
+GATE_RULE = "workflow-gate"  # audit.py blocks lists this rule but counts it toward no blocked-call limit
 
 
 class Broken(Exception):
@@ -258,26 +263,40 @@ def is_blocks_call(data):
 def pre_tool(data, path, marker):
     tool_input = data.get("tool_input")
     cmd = tool_input.get("command") if isinstance(tool_input, dict) else None
-    family, reason = None, None
+    family, reason, guard = None, None, "guard_bash"
     if data.get("tool_name") == "Bash" and isinstance(cmd, str):
         from guard_bash import RUN_REASON, run_family
         family, reason = run_family(cmd, data, marker), RUN_REASON
     elif data.get("tool_name") in ("Edit", "Write", "NotebookEdit"):  # a protected path (spec AC48)
         from guard_bash import EDIT_REASON, run_edit_family
         family, reason = run_edit_family(data), EDIT_REASON
+    if not family:
+        gate = workflow_gate_reason(data)
+        if gate:
+            family, reason, guard = GATE_RULE, gate, "workflow_gate"
     uid = text(data.get("tool_use_id"))
     call = {"type": "call", "time": now(), "session_id": text(data.get("session_id")),
             "agent_id": text(data.get("agent_id")), "agent_type": text(data.get("agent_type")),
             "tool": text(data.get("tool_name")), "input": input_of(tool_input), "tool_use_id": uid,
             "cwd": text(data.get("cwd"))}
-    denied = [{"type": "outcome", "time": now(), "tool_use_id": uid, "outcome": "denied", "guard": "guard_bash",
+    denied = [{"type": "outcome", "time": now(), "tool_use_id": uid, "outcome": "denied", "guard": guard,
                "rule": family}] if family else []
     if is_blocks_call(data):
         append(path, lambda lines: pending(lines, lambda r: not r.get("agent_id"), uid) + [call] + denied, full=True)
     else:
         append(path, lambda lines: [call] + denied)
     if family:
-        deny(reason % family)
+        deny(reason if guard == "workflow_gate" else reason % family)
+
+
+def workflow_gate_reason(data):
+    """The workflow gate's deny reason for this call (workflow_gate.gate_decision, the function the gate itself runs),
+    or None. Fails open as the gate does: any error, a failed import of workflow_gate.py included, is None."""
+    try:
+        from workflow_gate import gate_decision
+        return gate_decision(data)
+    except Exception:
+        return None
 
 
 def deny(reason):

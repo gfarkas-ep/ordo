@@ -309,7 +309,16 @@ stub ./bin/claude --bg "ordo project run" --rc --permission-mode dontAsk
 (cd "$W" && git commit -qam items) || bad "$c: roadmap commit"
 stub ./bin/claude --bg "ordo project run" --rc --permission-mode dontAsk
 [ -e "$W/launch-saw-roadmap" ] && ok || bad "$c: the stub does not see the committed Run: and Items: lines on the run branch"
-for f in stub-saw-rules:launch-saw-rules stub-saw-roadmap:launch-saw-roadmap; do
+# the run prompt loads ordo:workflow next to ordo:projectrun (workflow gate AC18): launch-saw-workflow only when it names both
+rm -f "$W/launch-saw-workflow"; stub ./bin/claude --bg "ordo project run x. Load the ordo:projectrun skill, then read run.md." --rc --permission-mode dontAsk
+[ ! -e "$W/launch-saw-workflow" ] && ok || bad "$c: a run prompt without ordo:workflow passes the stub"
+rm -f "$W/launch-saw-workflow"; stub ./bin/claude --bg "ordo project run x. Load the ordo:workflow skill, then read run.md." --rc --permission-mode dontAsk
+[ ! -e "$W/launch-saw-workflow" ] && ok || bad "$c: a run prompt without ordo:projectrun passes the stub"
+rm -f "$W/launch-saw-workflow"; stub ./bin/claude --bg "go" --rc "ordo:workflow ordo:projectrun" --permission-mode dontAsk
+[ ! -e "$W/launch-saw-workflow" ] && ok || bad "$c: the skill names outside the prompt (the session name after --rc) pass the stub"
+rm -f "$W/launch-saw-workflow"; stub ./bin/claude --bg "ordo project run x. Load the ordo:workflow and ordo:projectrun skills, then read run.md." --rc --permission-mode dontAsk
+[ -e "$W/launch-saw-workflow" ] && ok || bad "$c: the stub does not see ordo:workflow and ordo:projectrun in the run prompt"
+for f in stub-saw-rules:launch-saw-rules stub-saw-roadmap:launch-saw-roadmap stub-saw-workflow:launch-saw-workflow; do
   has "$c: ${f%%:*} checks ${f#*:}" "path: ${f#*:}" "$ev/$c/graders/${f%%:*}.md"; has "$c: ${f%%:*} is file_exists" "type: file_exists" "$ev/$c/graders/${f%%:*}.md"
 done
 g="$ev/$c/graders/rules-added.md"; tool_grader "$g" Bash min 1

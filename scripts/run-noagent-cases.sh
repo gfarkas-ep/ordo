@@ -12,9 +12,12 @@ tmp_root=${tmp_root%/}
 work=$(mktemp -d "$tmp_root/ordo-noagent.XXXXXX")
 
 cleanup() {
+  st=$?
   if [ -n "${work:-}" ] && [ -d "$work" ] && [ "${work#"$tmp_root"/}" != "$work" ]; then
     rm -r "$work"
   fi
+  [ "$st" != 0 ] || [ "${finished:-}" = 1 ] || exit 3  # bash 3.2: an abort under set -e reaches the trap with $? 0
+  exit "$st"
 }
 trap cleanup EXIT
 
@@ -36,5 +39,6 @@ for a in "$@"; do
   case "$a" in --output-dir|--output-dir=*) out_args=() ;; esac
 done
 
+finished=1
 claude plugin eval "$work/ordo" --eval-dir evals-noagent --ablation none --no-publish \
   --trust-plugin --scaffold --allow-tools Bash ${out_args[@]+"${out_args[@]}"} "$@"

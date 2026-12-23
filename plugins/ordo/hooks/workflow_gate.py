@@ -1,0 +1,375 @@
+#!/usr/bin/env python3
+"""Workflow gate hook (ordo plugin): a per-session record that the main session has loaded ordo:workflow.
+
+Run as `workflow_gate.py <entry>` with the hook JSON on stdin. Entry points:
+  reset   SessionStart (any source) and SessionEnd: remove this session's record, whatever the switch says.
+  record  PostToolUse Skill: write the record when tool_name is Skill, tool_input.skill is exactly ordo:workflow
+          (a bare `workflow` does not count), tool_response.success is true, agent_id is missing or empty (main
+          session) and the switch is not off.
+  remind  UserPromptSubmit, switch not off: a prompt that is a typed `/ordo:workflow` (alone, or followed by
+          whitespace and arguments) writes the record and prints nothing; any other prompt, with no record, prints
+          WORKFLOW_LINE (also when the store is unusable or the session ID is missing: the model should still load
+          the skill). A prompt starting `<task-notification>` (an injected background notice) prints and records nothing.
+  gate    PreToolUse (next to the guard in its Bash|Edit|Write|NotebookEdit entry; one matcher's hooks may run in
+          parallel): print a PreToolUse deny with the reason gate_decision(payload) returns (GATE_REASON: load
+          ordo:workflow with the Skill tool, then retry), which it does when the call is Edit, Write, or Bash
+          whose command runs `git commit` (see commits(); `--help` and `-h` do not commit), agent_id is missing or empty (main session), the session
+          ID is a non-empty string, the switch is not off, the session has no record and the store is usable.
+          Anything else passes silently: other tools (NotebookEdit too), helpers, an unusable store. ORDO_PROJECTRUN
+          gives no exemption. The user's own `! git commit` is not a model tool call and is assumed to raise no
+          PreToolUse (AC7; an assumption, not exercised yet: a live interactive check will confirm it). In a project
+          run audit_hook.py asks gate_decision too, to write the deny as a `denied` line (guard workflow_gate, rule
+          workflow-gate).
+
+The store: folder ~/.config/ordo/workflow-gate/, mode 700, created if missing (with any missing parent, at the umask;
+a folder another process made meanwhile is used). ~/.config is followed when it is a symlink, as the sibling hooks
+do; the ordo and workflow-gate folders are opened without following a symlink; a symlink there, a store folder whose mode
+is not exactly 700, a HOME that is unset or not absolute, or any OS error makes the store
+unusable (the callers then let every call through). A record file is named by the first 16 hex of the
+sha256 of the session ID, mode 600, written atomically (temp file in the store folder, then rename), and holds
+only the time it was written (epoch seconds). Each write deletes records older than 30 days: only files whose
+name is 16 lower-case hex and whose content is such a time; foreign and unreadable files are left alone,
+except write_record's own temp files (`.tmp-<16 hex>-<hex>`) older than a minute, which a killed write left.
+Helpers for the other entry points: store_usable(), write_record(session_id) (True on success),
+has_record(session_id), remove_record(session_id) (never creates the store), gate_is_off(cwd).
+
+Switch: `ordo workflow_gate: on|off`, read with guard_bash.switch_value; <payload cwd>/CLAUDE.md beats
+$HOME/.claude/CLAUDE.md, default on (the rule of guard_bash.guard_is_off, for its own key: `ordo guard_hook`
+has no effect here). `reset` removes the record whatever the switch says.
+
+Fails open: any error (a failed guard_bash import too), bad or empty stdin, stdin over 8 MB (not read), a payload
+that is not an object gives exit 0 with empty stdout and stderr; a payload with no session_id string records nothing
+(remind still prints its line) and is never denied by gate. The usage log is never read. Standard library only; no network, no subprocess.
+"""
+import hashlib
+import json
+import os
+import re
+import stat
+import sys
+import time
+
+STORE = (".config", "ordo", "workflow-gate")
+RECORD = re.compile(r"[0-9a-f]{16}")
+MAX_AGE = 30 * 86400
+DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+TEMP = re.compile(r"\.tmp-[0-9a-f]{16}-[0-9a-f]+")  # write_record's temp file names
+STALE_TEMP = 60  # seconds: a temp file this old was left by a killed write
+MAX_STDIN = 8 << 20
+WORKFLOW_SKILL = "ordo:workflow"
+TYPED = re.compile(r"/ordo:workflow(?:\s|$)")  # a typed command, alone or followed by its arguments
+# goal_context.WORKFLOW_LINE, word for word (this hook imports only guard_bash; scripts/test-workflow-gate.sh checks the two match)
+WORKFLOW_LINE = "ordo: load the ordo:workflow skill before your next reply (tiers, agents, skills)."
+GATED_TOOLS = ("Edit", "Write")
+# xargs options that take the next word as their value (GNU and BSD)
+XARGS_ARG_OPTS = {"-a", "-d", "-E", "-I", "-J", "-L", "-n", "-P", "-R", "-s", "-S", "--arg-file", "--delimiter",
+                  "--eof", "--max-lines", "--max-args", "--max-procs", "--max-chars", "--process-slot-var"}
+GATE_REASON = ("Blocked by the ordo workflow gate: this session has not loaded the ordo:workflow skill. Load it first "
+               "with the Skill tool (skill \"ordo:workflow\"), then retry this call.")
+
+
+def record_name(session_id):
+    """The record file name for a session ID, or None when the ID is not a non-empty string."""
+    if not isinstance(session_id, str) or not session_id:
+        return None
+    return hashlib.sha256(session_id.encode("utf-8")).hexdigest()[:16]
+
+
+def open_store(create):
+    """A file descriptor of the store folder, or None when it is unusable (or missing and create is false)."""
+    home = os.environ.get("HOME", "")
+    if not home or not os.path.isabs(home):
+        return None
+    fd = None
+    try:
+        config = os.path.join(home, STORE[0])
+        if create:
+            try:
+                os.mkdir(config, 0o700)
+            except FileExistsError:  # already there, or made by another process meanwhile
+                pass
+        fd = os.open(config, os.O_RDONLY | os.O_DIRECTORY)  # a symlinked ~/.config is followed, as the sibling hooks do
+        for part in STORE[1:]:
+            made = False
+            if create:
+                try:
+                    os.mkdir(part, 0o700, dir_fd=fd)
+                    made = True
+                except FileExistsError:
+                    pass
+            nxt = os.open(part, DIR_FLAGS, dir_fd=fd)  # O_NOFOLLOW: a symlinked ordo or workflow-gate folder fails here
+            os.close(fd)
+            fd = nxt
+            if made:
+                os.fchmod(fd, 0o700)
+        if stat.S_IMODE(os.fstat(fd).st_mode) != 0o700:  # wider: others could plant a record; narrower: no write
+            return None
+        out, fd = fd, None
+        return out
+    except OSError:
+        return None
+    finally:
+        if fd is not None:
+            os.close(fd)
+
+
+def store_usable():
+    """True when the store folder exists or could be made, and is safe to use."""
+    fd = open_store(create=True)
+    if fd is None:
+        return False
+    os.close(fd)
+    return True
+
+
+def write_record(session_id):
+    """Write this session's record atomically; True on success, False on any failure."""
+    name = record_name(session_id)
+    if name is None:
+        return False
+    fd = open_store(create=True)
+    if fd is None:
+        return False
+    try:
+        tmp = ".tmp-%s-%s" % (name, os.urandom(4).hex())
+        try:
+            tfd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=fd)
+            try:
+                os.fchmod(tfd, 0o600)
+                os.write(tfd, b"%d\n" % int(time.time()))
+            finally:
+                os.close(tfd)
+            os.replace(tmp, name, src_dir_fd=fd, dst_dir_fd=fd)
+        except OSError:
+            try:
+                os.unlink(tmp, dir_fd=fd)
+            except OSError:
+                pass
+            return False
+        sweep(fd)
+        return True
+    finally:
+        os.close(fd)
+
+
+def sweep(fd):
+    """Delete records older than MAX_AGE in the store folder fd; leave every other file alone."""
+    cutoff = time.time() - MAX_AGE
+    try:
+        names = os.listdir(fd)
+    except OSError:
+        return
+    for n in names:
+        if TEMP.fullmatch(n):
+            try:
+                if os.stat(n, dir_fd=fd, follow_symlinks=False).st_mtime < time.time() - STALE_TEMP:
+                    os.unlink(n, dir_fd=fd)
+            except OSError:
+                pass
+            continue
+        if not RECORD.fullmatch(n):
+            continue
+        try:
+            # O_NOFOLLOW: a symlink fails to open; O_NONBLOCK: a FIFO does not hang; reading a folder fails
+            rfd = os.open(n, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
+            try:
+                text = os.read(rfd, 32).decode("ascii").strip()
+            finally:
+                os.close(rfd)
+            if text.isdigit() and int(text) < cutoff:
+                os.unlink(n, dir_fd=fd)
+        except (OSError, ValueError):
+            continue
+
+
+def has_record(session_id):
+    """True when this session's record is a regular file in a usable store (a symlink does not count)."""
+    name = record_name(session_id)
+    if name is None:
+        return False
+    fd = open_store(create=False)
+    if fd is None:
+        return False
+    try:
+        return stat.S_ISREG(os.stat(name, dir_fd=fd, follow_symlinks=False).st_mode)
+    except OSError:
+        return False
+    finally:
+        os.close(fd)
+
+
+def remove_record(session_id):
+    """Remove this session's record (a symlink there is removed, never its target); never creates the store."""
+    name = record_name(session_id)
+    if name is None:
+        return
+    fd = open_store(create=False)
+    if fd is None:
+        return
+    try:
+        os.unlink(name, dir_fd=fd)  # a folder there raises: left alone
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
+
+
+def gate_is_off(cwd):
+    """True when the winning `ordo workflow_gate:` line says off: <cwd>/CLAUDE.md (cwd absolute) beats
+    $HOME/.claude/CLAUDE.md, read with guard_bash.switch_value. A failed import of guard_bash raises; the
+    entry wrapper turns that into a silent exit 0 (the call passes)."""
+    sys.dont_write_bytecode = True  # importing guard_bash must not write a .pyc
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from guard_bash import switch_value
+    paths = []
+    if isinstance(cwd, str) and os.path.isabs(cwd):
+        paths.append(os.path.join(cwd, "CLAUDE.md"))
+    home = os.environ.get("HOME", "")
+    if home:
+        paths.append(os.path.join(home, ".claude", "CLAUDE.md"))
+    for path in paths:
+        value = switch_value(path, "workflow_gate")
+        if value:
+            return value == "off"
+    return False
+
+
+def reset(data):
+    """SessionStart (any source) and SessionEnd: the gate closes again. Runs whatever the switch says."""
+    remove_record(data.get("session_id"))
+
+
+def record(data):
+    """PostToolUse Skill: write the record for a successful main-session load of ordo:workflow, switch not off.
+    Only the exact name counts: a bare `workflow` could be another plugin's skill."""
+    tool_input = data.get("tool_input")
+    response = data.get("tool_response")
+    if (data.get("tool_name") != "Skill" or not isinstance(tool_input, dict) or tool_input.get("skill") != WORKFLOW_SKILL
+            or not isinstance(response, dict) or response.get("success") is not True or data.get("agent_id")):
+        return
+    if not gate_is_off(data.get("cwd")):
+        write_record(data.get("session_id"))
+
+
+def remind(data):
+    """UserPromptSubmit: a typed /ordo:workflow writes the record and prints nothing; otherwise, with no record, print
+    the workflow line (also when the store is unusable or the session ID is missing). An injected
+    <task-notification> prompt is no user message: nothing printed, nothing recorded. Switch off: nothing at all."""
+    prompt = data.get("prompt")
+    prompt = prompt if isinstance(prompt, str) else ""
+    if prompt.startswith("<task-notification>") or gate_is_off(data.get("cwd")):
+        return
+    session_id = data.get("session_id")
+    if TYPED.match(prompt):
+        write_record(session_id)
+    elif not has_record(session_id):
+        sys.stdout.write(WORKFLOW_LINE + "\n")
+
+
+def commits(cmd, depth=0):
+    """True when the Bash command runs `git commit`, by guard_bash's tokenizer, heredoc split and prefix strip: each
+    segment between unquoted separators, past the prefixes guard_bash looks through and `command` and `xargs`; a
+    `bash|sh|zsh -c` string and a heredoc fed to a shell are walked as commands, to guard_bash.MAX_DEPTH. A part the
+    tokenizer cannot split (unclosed quote) or nested deeper does not count. A failed import of guard_bash raises."""
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import guard_bash as g
+    if depth > g.MAX_DEPTH:
+        return False
+    cleaned, shell_bodies = g.split_heredocs(cmd)
+    try:
+        tokens = g.tokenize(cleaned)
+    except ValueError:
+        tokens = []
+    segment = []
+    for tok in tokens + [g.SEP]:
+        if tok is not g.SEP:
+            segment.append(tok)
+        elif segment_commits(g, segment, depth):
+            return True
+        else:
+            segment = []
+    return any(commits(body, depth + 1) for body in shell_bodies)
+
+
+def segment_commits(g, tokens, depth):
+    """True when one segment's argv runs `git commit` (see commits)."""
+    while True:
+        tokens = g.strip_prefixes(tokens)
+        if not tokens:
+            return False
+        name = os.path.basename(tokens[0])
+        if name == "command":
+            rest = g.skip_opts(tokens[1:], ())
+            if any("v" in t or "V" in t for t in tokens[1:len(tokens) - len(rest)]):
+                return False  # command -v / -V (in any of its options) only names the command
+            tokens = rest
+        elif name == "xargs":
+            tokens = g.skip_opts(tokens[1:], XARGS_ARG_OPTS)
+        else:
+            break
+    if name == "git":
+        sub, rest = g.git_subcommand(tokens[1:])
+        return sub == "commit" and not any(a in ("--help", "-h") for a in rest)  # help commits nothing
+    if name in ("bash", "sh", "zsh"):
+        args = tokens[1:]
+        for i, a in enumerate(args):
+            if g.SHELL_C.match(a) and i + 1 < len(args):
+                return commits(args[i + 1], depth + 1)
+    return False
+
+
+def gated(data):
+    """True when the call is one the gate refuses before the load: Edit, Write, or Bash running `git commit`."""
+    tool = data.get("tool_name")
+    if tool in GATED_TOOLS:
+        return True
+    tool_input = data.get("tool_input")
+    cmd = tool_input.get("command") if isinstance(tool_input, dict) else None
+    return tool == "Bash" and isinstance(cmd, str) and commits(cmd)
+
+
+def gate_decision(data):
+    """GATE_REASON when the gate denies this PreToolUse payload (a gated call of the main session that has no record,
+    switch not off, store usable), else None. Writes nothing but the store folder; a failed guard_bash import raises.
+    gate and, in a project run, audit_hook.py both call it, so the two decisions are one."""
+    session_id = data.get("session_id")
+    if record_name(session_id) is None or data.get("agent_id") or not gated(data) or gate_is_off(data.get("cwd")):
+        return None  # no session ID: no record could ever open the gate, so it fails open
+    if has_record(session_id) or not store_usable():
+        return None
+    return GATE_REASON
+
+
+def gate(data):
+    """PreToolUse: print the deny gate_decision returns, if any."""
+    reason = gate_decision(data)
+    if reason:
+        sys.stdout.write(json.dumps({"hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": reason,
+        }}) + "\n")
+
+
+ENTRIES = {"reset": reset, "record": record, "remind": remind, "gate": gate}
+
+
+def main(argv):
+    entry = ENTRIES.get(argv[0]) if argv else None
+    if entry is None:
+        return
+    raw = sys.stdin.buffer.read(MAX_STDIN + 1)
+    if len(raw) > MAX_STDIN:
+        return
+    data = json.loads(raw)
+    if isinstance(data, dict):
+        entry(data)
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1:])
+    except BaseException:  # fail open and silent: a gate bug must never disturb a session
+        pass
+    sys.exit(0)

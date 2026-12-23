@@ -508,15 +508,15 @@ printf 'ordo usage_log: ON\n- ordo usage_log: on\n' > "$proj/CLAUDE.md"; printf 
 before=$(snapshot); sw; [ "$(snapshot)" = "$before" ] && pass "switch writes nothing" || fail "switch changed files"
 rm -f "$proj/CLAUDE.md" "$HOME/.claude/CLAUDE.md"; rm -rf "$LOGDIR"; mkdir -p "$LOGDIR"
 
-# ---------------------------------------------------------------- settings (AC52): all 14 switches and the 13 value rows, with their level
+# ---------------------------------------------------------------- settings (AC52): all 15 switches and the 13 value rows, with their level
 ST="$work/st"; mkdir -p "$ST"
 stg() { out=$(cd "$ST" && printf '' | python3 -I "$helper" settings "$@" 2>"$work/err"; echo "rc=$?"); rc=${out##*rc=}; out=${out%rc=*}; out=${out%$'\n'}; err=$(cat "$work/err"); }
 # want <key> <value> <level>: the line '- key: value (level)' is in the output
 want() { if has_line "- $1: $2 ($3)"; then pass "settings: $1 is $2 ($3)"; else fail "settings: want '- $1: $2 ($3)': $out"; fi; }
 reset_st() { rm -rf "$ST/CLAUDE.md" "$HOME/.claude/CLAUDE.md" "$HOME/CLAUDE.md"; }
 reset_st; stg
-if [ "$rc" = 0 ] && [ -z "$err" ] && [ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 27 ]; then pass "settings: 27 lines (14 switches and 13 values), exit 0"; else fail "settings count: rc=$rc err=$err out=$out"; fi
-for k in guard_hook git_rules eval_budget dev_helper_tier1 dev_helper_tier2 code_review_tier1 code_review_tier2 plan_review qa_check po_acceptance_tier1 po_acceptance_tier2 stall_watch spike; do want $k on default; done
+if [ "$rc" = 0 ] && [ -z "$err" ] && [ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 28 ]; then pass "settings: 28 lines (15 switches and 13 values), exit 0"; else fail "settings count: rc=$rc err=$err out=$out"; fi
+for k in guard_hook git_rules eval_budget dev_helper_tier1 dev_helper_tier2 code_review_tier1 code_review_tier2 plan_review qa_check po_acceptance_tier1 po_acceptance_tier2 stall_watch spike workflow_gate; do want $k on default; done
 want usage_log off default
 want watch_check_minutes 5 default
 want reader_threshold_tokens 200000 default; want reader_threshold_files 10 default; want reader_cap_tokens 80000 default; want reader_cap_files 10 default
@@ -525,7 +525,7 @@ want long_run_seconds 60 default; want spike_minutes 30 default; want max_parall
 # the value rows are the value settings before item 32 (settings_check.py KEYS at commit b447af4) minus the two removed
 # ones; a removed key set at both levels prints no row
 BEFORE="watch_check_minutes watch_report_minutes long_run_seconds max_parallel max_parallel_tests reader_threshold_tokens reader_threshold_files reader_cap_tokens reader_cap_files addon_max_lines spike_minutes watch_check_by addon_scope project_type domain_skills"
-SWITCHES="guard_hook git_rules eval_budget dev_helper_tier1 dev_helper_tier2 code_review_tier1 code_review_tier2 plan_review qa_check po_acceptance_tier1 po_acceptance_tier2 stall_watch spike usage_log"
+SWITCHES="guard_hook git_rules eval_budget dev_helper_tier1 dev_helper_tier2 code_review_tier1 code_review_tier2 plan_review qa_check po_acceptance_tier1 po_acceptance_tier2 stall_watch spike workflow_gate usage_log"
 printf 'ordo watch_report_minutes: 10\nordo watch_check_by: model\n' > "$ST/CLAUDE.md"; cp "$ST/CLAUDE.md" "$HOME/.claude/CLAUDE.md"; stg
 want_rows=$(for k in $BEFORE; do printf '%s\n' "$k"; done | grep -vxE 'watch_report_minutes|watch_check_by' | sort)
 got_rows=$(printf '%s\n' "$out" | sed -n 's/^- \([a-z_0-9]*\): .*/\1/p' | grep -vxF -f <(printf '%s\n' $SWITCHES) | sort)
