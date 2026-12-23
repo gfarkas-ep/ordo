@@ -418,15 +418,20 @@ Apart from the `ordo: switched off:` line (see Switches), it prints only the wor
 
 ## Badge
 
-A row under your status line reads `◉ ordo` when the main session has loaded any `ordo` skill, and `○ ordo: not loaded` otherwise. Both rows are drawn in blue, `#7599F0`. It shows nothing else: no tier, no goal. Your own status line output is drawn unchanged, and the row is added under it. It shows in the terminal only, and is not drawn when no row is spare under the status line (Claude Code's `maxRows` for it leaves none).
+A badge in your status line reads `◉ ordo` when the main session has loaded any `ordo` skill, and `○ ordo: not loaded` otherwise. Both texts are drawn in blue, `#7599F0`. It shows nothing else: no tier, no goal. It shows in the terminal only, in one of two places:
+
+- On the first line of your status line, when that line starts with enough spaces for the badge and one more (7 for `◉ ordo`, 19 for `○ ordo: not loaded`), as a right-aligned line does. The badge takes the place of as many spaces as it is wide, so your text keeps its column and its colours, and no row is added.
+- On its own row under your status line otherwise (your text starts at the left, has too few spaces or a tab before it, or there is no output). This row is not drawn when no row is spare under the status line (Claude Code's `maxRows` for it leaves none).
+
+When Claude Code has fewer rows than your output takes (a very low terminal window), the badge is not drawn and your output is passed on unchanged.
 
 - A load of any `ordo:<skill>` by the Skill tool counts, and so does a typed `/ordo:<skill>`. A skill of another plugin does not. A subagent's Skill tool call does not count, and neither does a failed or denied load.
 - A typed `/ordo:<skill>` counts when Claude Code raises it as a typed command; a skill preloaded into a subagent (as `ordo:dev` and `ordo:qa` preload `ordo:tdd`) does not. Limit: a typed command that runs as a fork raises no such event, so it does not count.
-- `/clear`, `/resume` and `/branch` reset the row to `○ ordo: not loaded` until an ordo skill loads again. Compaction does not reset it.
-- It works from Claude Code 2.1.346 (the current version) on. Older versions are not supported or tested.
+- `/clear`, `/resume` and `/branch` reset the badge to `○ ordo: not loaded` until an ordo skill loads again. Compaction does not reset it.
+- It works from Claude Code 2.1.346 on. Older versions are not supported or tested.
 - It is an ordo "mod" (`plugins/ordo/hooks/badge.mjs`, registered under `modules` in `hooks.json`). A mod runs with your user permissions; this one reads and writes no files and makes no network calls.
 - It has no `CLAUDE.md` switch. Turn it off through `/plugin` (disable the plugin) or with `disableAllHooks`.
-- It does not change your status line's own text (where Caveman's badge, for example, shows); it only adds its row under it.
+- It replaces only spaces at the start of your first status line, never your text, and changes neither your status line script nor its settings.
 
 ## Usage log and feedback
 

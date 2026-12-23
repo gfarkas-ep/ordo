@@ -34,7 +34,7 @@ All free: they read repo files or fixtures only and make no model call.
 - `scripts/test-settings-hook.sh`: the SessionStart hook that reports invalid value-setting lines.
 - `scripts/test-workflow-gate.sh`: the workflow gate hook, `plugins/ordo/hooks/workflow_gate.py` (record, reminder, gate, reset, switch), stdin samples in a throwaway HOME.
 - `scripts/test-review-brief.sh`: the review-brief check, `plugins/ordo/hooks/workflow_gate.py` entry `review` (a reviewer dispatch with no valid `Dev-flagged items:` list is denied), stdin samples in a throwaway HOME.
-- `scripts/test-badge.sh`: the badge mod, a row under the status line (`badge-state.mjs` logic and the `modules` entry in `hooks.json`); needs `node`.
+- `scripts/test-badge.sh`: the badge mod, drawn on the first line of the status line or on a row under it (`badge-state.mjs` logic, the `modules` entry in `hooks.json` and, when `claude` is on the PATH, the engine test `scripts/badge-engine.test.ts`); needs `node`.
 - `scripts/test-stall-check.sh`: the watch script for long background shell commands, `plugins/ordo/skills/workflow/stall-check.sh`. A live run of a hung command is not part of the tests.
 - `scripts/test-eval-plan-graders.sh`, `scripts/test-run-eval-suite.sh`: the eval tooling below.
 - `scripts/test-ci-workflow.sh`: the CI workflow.

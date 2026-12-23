@@ -17,7 +17,7 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 cat > "$TMP/check.mjs" <<'JS'
-const { LOADED, NOT_LOADED, LOADED_COLOR, nextLoaded, isOrdoCommand, render, hasSpareRow } = await import(process.env.BADGE_MOD);
+const { LOADED, NOT_LOADED, LOADED_COLOR, nextLoaded, isOrdoCommand, render, hasSpareRow, onFirstLine } = await import(process.env.BADGE_MOD);
 
 let pass = 0, fail = 0;
 const check = (name, ok) => { if (ok) { pass++; console.log('PASS ' + name); } else { fail++; console.log('FAIL ' + name); } };
@@ -158,6 +158,61 @@ for (const [label, maxRows, text, want] of [
   let got, threw = false;
   try { got = hasSpareRow(maxRows, text); } catch { threw = true; }
   check(`hasSpareRow: ${label} is ${want}`, !threw && got === want);
+}
+
+// The badge on the user's first line (item 44). ON and OFF are the badge as it must be written: its
+// own blue, then the default colour again (the engine draws an explicit colour at full strength and
+// SGR 39 returns to its grey). Expected strings are written out; blanks are counted by hand:
+// `◉ ordo` has 6 columns, `○ ordo: not loaded` 18.
+const E = '\x1b';
+const ON = '\x1b[38;2;117;153;240m◉ ordo\x1b[39m';
+const OFF = '\x1b[38;2;117;153;240m○ ordo: not loaded\x1b[39m';
+for (const [label, text, flag, want] of [
+  ['exactly enough blanks (7) for the loaded badge', '       main', true, ON + ' main'],
+  ['one blank too few (6)', '      main', true, null],
+  ['exactly enough blanks (19) for the not-loaded badge', '                   main', false, OFF + ' main'],
+  ['one blank too few (18) for the not-loaded badge', '                  main', false, null],
+  ['wide right-aligned line behind a reset', `${E}[0m                              ${E}[32mmain${E}[0m  Opus`, true,
+    `${ON}${E}[0m                        ${E}[32mmain${E}[0m  Opus`],
+  ['two-line output: the second line is untouched', '          main\n          second\n', true, `${ON}    main\n          second\n`],
+  ['room on the second line only', 'main\n          second', true, null],
+  ['empty first line', '\n          second', true, null],
+  ['SGR code in the middle of the replaced blanks still applies after the badge', `   ${E}[1;31m       main`, true, `${ON}${E}[1;31m    main`],
+  ['several SGR codes keep their order', `${E}[2m  ${E}[0m  ${E}[38:5:4m    main`, true, `${ON}${E}[2m${E}[0m${E}[38:5:4m  main`],
+  ['SGR code after the replaced blanks stays in place', `      ${E}[33m main`, true, `${ON}${E}[33m main`],
+  ['SGR codes do not count as blanks', `   ${E}[1;31m   main`, true, null],
+  ['text at the start', 'main          x', true, null],
+  ['tab among the blanks', '   \t       main', true, null],
+  ['blank-only line with room', '          ', true, `${ON}    `],
+  ['blank-only line without room', '      ', true, null],
+  ['OSC 8 link before the blanks', `${E}]8;;https://x.y${E}\\          main`, true, null],
+  ['OSC 8 link after enough blanks is kept', `          ${E}]8;;https://x.y${E}\\main${E}]8;;${E}\\`, true,
+    `${ON}    ${E}]8;;https://x.y${E}\\main${E}]8;;${E}\\`],
+  ['malformed escape code before enough blanks', `${E}[31          main`, true, null],
+  ['escape code that is not SGR among the blanks', `   ${E}[2K       main`, true, null],
+  ['no-break spaces', '\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0main', true, null],
+  ['null', null, true, null], ['undefined', undefined, true, null], ['empty', '', true, null],
+  ['number', 5, true, null], ['array of blanks', ['          main'], true, null],
+]) {
+  let got, threw = false;
+  try { got = onFirstLine(5, text, flag); } catch { threw = true; }
+  check(`onFirstLine: ${label}`, !threw && got === want);
+}
+
+// The engine cuts a rewritten text at maxRows, and does not cut the one passed on unchanged: the
+// badge goes on the first line only when every row of the user's fits.
+for (const [label, maxRows, text, want] of [
+  ['one row, maxRows 1 (no spare row)', 1, '          main', `${ON}    main`],
+  ['one row and a trailing newline, maxRows 1', 1, '          main\n', `${ON}    main\n`],
+  ['one row, maxRows 0', 0, '          main', null],
+  ['three rows, maxRows 3', 3, '          main\nb\nc', `${ON}    main\nb\nc`],
+  ['three rows, maxRows 2', 2, '          main\nb\nc', null],
+  ['maxRows undefined', undefined, '          main', null],
+  ['maxRows not a number', '5', '          main', null],
+]) {
+  let got, threw = false;
+  try { got = onFirstLine(maxRows, text, true); } catch { threw = true; }
+  check(`onFirstLine: ${label}`, !threw && got === want);
 }
 
 console.log(`SUMMARY ${pass} ${fail}`);

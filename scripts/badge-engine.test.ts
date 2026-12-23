@@ -10,11 +10,12 @@ const LINE = (props: any = {}) => ({
 }) as any
 
 // Stands in for the engine's own draw of the user's output (the harness draws an opaque node with
-// no text): a hook beneath the badge that draws the text it was handed as `user: <text>`. Call it
-// first in a test, before $ is used.
+// no text): a hook beneath the badge that draws the text it was handed as `user: <text>`, the
+// escape character shown as ␛ (the engine refuses it in a hook's own Text). Call it first in a test,
+// before $ is used.
 const engineDraw = (on: any) => on('ui.render', { component: 'StatusLine' }, ($: any, e: any) => {
   const { Text } = $.ui.resolve(e)
-  return h(Text, null, 'user: ' + (e.props.text ?? ''))
+  return h(Text, null, 'user: ' + (e.props.text ?? '').replaceAll('\x1b', '␛'))
 })
 
 // The ordo row's text under a StatusLine with these props, and the text drawn for the user.
@@ -120,6 +121,44 @@ test('a two-line user text with maxRows 2 leaves no spare row', async ($, on) =>
   expect(r.user).toBe('user: my line\nsecond')
   const spare = await row($, { text: 'my line\nsecond\n', maxRows: 3 })
   expect(spare.row).toBe('○ ordo: not loaded')
+})
+
+// The badge on the user's first line: the engine is handed a rewritten text, and no ordo row is added.
+test('blanks at the start of the first line: badge drawn there, no own row, later line untouched', async ($, on) => {
+  engineDraw(on)
+  const text = '\x1b[0m                    \x1b[32mmain\n   second'
+  const r = await row($, { text })
+  expect(r.user).toBe('user: ␛[38;2;117;153;240m○ ordo: not loaded␛[39m␛[0m  ␛[32mmain\n   second')
+  expect(r.row).toBeUndefined()
+})
+
+test('the loaded badge is drawn on the first line after a load', async ($, on) => {
+  engineDraw(on)
+  on('tool.call', () => okResult)
+  await $.tool.call(WF)
+  const r = await row($, { text: '          main' })
+  expect(r.user).toBe('user: ␛[38;2;117;153;240m◉ ordo␛[39m    main')
+  expect(r.row).toBeUndefined()
+})
+
+test('first line needs no spare row: drawn with maxRows equal to the user rows', async ($, on) => {
+  engineDraw(on)
+  const r = await row($, { text: '                    main\nsecond', maxRows: 2 })
+  expect(r.user).toBe('user: ␛[38;2;117;153;240m○ ordo: not loaded␛[39m  main\nsecond')
+})
+
+test('maxRows below the user rows: the text passes unchanged (a rewritten text would be cut)', async ($, on) => {
+  engineDraw(on)
+  const r = await row($, { text: '                    main\nsecond', maxRows: 1 })
+  expect(r.user).toBe('user:                     main\nsecond')
+  expect(r.row).toBeUndefined()
+})
+
+test('too few blanks: own row under the unchanged user text', async ($, on) => {
+  engineDraw(on)
+  const r = await row($, { text: '                  main' })
+  expect(r.user).toBe('user:                   main')
+  expect(r.row).toBe('○ ordo: not loaded')
 })
 
 test('no AbovePrompt row any more', async ($) => {
