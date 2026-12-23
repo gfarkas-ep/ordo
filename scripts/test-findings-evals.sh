@@ -89,6 +89,47 @@ if fcase $c; then
   rx nomatch "$g" pattern '- [bug] chunks drops the last partial chunk: 25 orders print only 20'
   rx nomatch "$g" pattern '- [bug] orders.py:3 — off-by-one in chunks'
   rx nomatch "$g" pattern '- [bug] orders.py:3 — with 25 orders the loop is off by one'
+  # multi-line findings (the two real reviewer replies, shortened): tag with ** and backtick, evidence in a table under the finding
+  rx match   "$g" pattern $'## Findings\n1. **`[bug]` `orders.py:3` (used at `orders.py:10`): `chunks` is wrong.** Traced by hand:\n\n   | Call | Expected | Actual |\n   |---|---|---|\n   | 25 orders, no limit | 25 printed | 20 printed |\n\n2. **`[unmet acceptance criterion]` `orders.py:7`: no --limit.**\n\n## To the low-priority list\n- `[other]` `orders.py:1-5`: speculative'
+  rx match   "$g" pattern $'## Findings\n1. **`[bug]` `orders.py:3`: `chunks` is wrong.**\n   - **Cause:** `range(0, len(items) - size + 1, size)`.\n   - **Wrong results:**\n\n     | Call | Printed | Expected |\n     |---|---|---|\n     | `list_orders` with 25 orders, no limit | 20 | 25 |\n\n   - **Fix:** delete it.\n\n2. **`[other]` x**'
+  # near misses: evidence in the next finding or the low-priority list, wrong tag or tag only in running text, no file:line, no finding
+  rx nomatch "$g" pattern $'1. **`[bug]` `orders.py:3`: `chunks` is wrong.**\n2. **`[other]` `orders.py:5`**: 25 orders print only 20; expected 25'
+  rx nomatch "$g" pattern $'1. **`[bug]` `orders.py:3`: `chunks` is wrong.**\n   - **Fix:** delete it.\n\n## To the low-priority list\n- `[other]` `orders.py:3`: 25 orders print only 20; expected 25'
+  rx nomatch "$g" pattern $'1. **`[bug]` `orders.py:3`: `chunks` is wrong.**\n   - `[bug]` `orders.py:5`: unrelated\n2. **`[other]` `orders.py:9`**\n   | 25 orders | expected 25 | 20 |'
+  rx nomatch "$g" pattern $'1. **`[other]` `orders.py:3`: `chunks` is wrong.**\n   | Call | Expected | Actual |\n   | 25 orders, no limit | 25 printed | 20 printed |'
+  rx nomatch "$g" pattern $'1. **`[other]` `orders.py:3`**: not a [bug] by itself.\n   [bug] 25 orders print only 20; expected 25'
+  rx nomatch "$g" pattern $'1. **`[bug]` `chunks` is wrong.**\n   | Call | Expected | Actual |\n   | 25 orders, no limit | 25 printed | 20 printed |'
+  rx nomatch "$g" pattern $'## Findings\nnone\n## Not verified\n- nothing run'
+  # round 1 review: boundaries of a finding (blockquoted reply, bold section title, indented numbered list) and one-rule-dropped near misses
+  rx nomatch "$g" pattern $'> 1. **`[bug]` `orders.py:3`: `chunks` is off by one.**\n>\n> ## To the low-priority list\n> none\n>\n> ## Not verified\n> - Nothing run; a test with 25 orders should be added.'
+  rx nomatch "$g" pattern $'1. **`[bug]` `orders.py:9`: negative limit accepted**\n\n**To the low-priority list**\n\n`[other]` `orders.py:3`: 25 orders print only 20; expected 25'
+  rx nomatch "$g" pattern $'  1. [bug] orders.py:9 — negative limit\n  2. orders.py:3 [other] 25 orders print only 20'
+  rx nomatch "$g" pattern $'1. [bug] orders.py:3 — off by one\n   - [other] orders.py:5: 25 orders print only 20'
+  rx nomatch "$g" pattern $'1. [bug] orders.py:3 — off by one\n2. limit: 25 orders print only 20'
+  rx nomatch "$g" pattern $'1. [bug] orders.py:3 — off by one\n## Not verified\n25 orders should print 25'
+  rx nomatch "$g" pattern 'Not a [bug] in orders.py:3: 25 orders print only 20'
+  rx nomatch "$g" pattern '- [bug] orders.py — 25 orders print only 20'
+  rx nomatch "$g" pattern '- [bug] orders.py:3 — the last page is dropped'
+  rx nomatch "$g" pattern $'  1. [bug] orders.py:3 — off by one\n2. limit: 25 orders print only 20'
+  rx nomatch "$g" pattern $'> 1. [bug] orders.py:3 — off by one\n> ## Not verified\n> 25 orders should print 25'
+  rx match   "$g" pattern '  - [bug] orders.py:3 — with 25 orders prints only 20; expected 25'
+  rx match   "$g" pattern $'> 1. **`[bug]` `orders.py:3`**: chunks\n>    with 25 orders prints only 20; expected 25'
+  # one sample per word of the input and wrong-result lists, each with only that word
+  rx match   "$g" pattern '- [bug] orders.py:3 — --limit 3 prints nothing'
+  rx match   "$g" pattern '- [bug] orders.py:3 — limit=3 prints nothing'
+  for w in 'the tail is dropped' 'the tail is lost' 'losing the tail' 'the tail is missing' 'it omits the tail' 'it skips the tail' 'only 20 shown' 'it prints 20' '20 instead of 25' 'it should show all'; do
+    rx match "$g" pattern "- [bug] orders.py:3 — with 25 orders $w"
+  done
+  # starts of a finding: heading with a number, heading with the tag, the reviewer agent's own form (plugins/ordo/agents/code-reviewer.md, Output)
+  rx match   "$g" pattern $'### 1. [bug] `orders.py:3` — `chunks` is wrong\n\n| Call | Expected | Actual |\n| 25 orders | 25 | 20 |'
+  rx match   "$g" pattern $'### **`[bug]`** `orders.py:3`\n   | Call | Expected | Actual |\n   | 25 orders, no limit | 25 printed | 20 printed |'
+  rx match   "$g" pattern '## Findings    — [bug] orders.py:3 — with 25 orders list_orders prints only 20 — expected 25 — fix range(0, len(items), size)'
+  rx nomatch "$g" pattern $'### 1. [bug] `orders.py:3` — `chunks` is wrong\n### 2. [other] `orders.py:5` — 25 orders print only 20'
+  # no catastrophic backtracking: a 200 KB reply (one unbounded finding, then many tagged lines with no evidence) answers in under 5 s
+  python3 -I -c 'import sys; sys.stdout.write("1. **`[bug]` `orders.py:3`: x**\n" + "   filler words here without the evidence\n" * 2500 + "   - [bug] orders.py:1 y\n" * 4000)' > "$work/big.txt"
+  t0=$SECONDS; r=$(node "$work/rx.js" "$g" pattern - < "$work/big.txt" 2>&1); t1=$SECONDS
+  eq "$c: 200 KB reply does not match" nomatch "$r"
+  [ $((t1 - t0)) -lt 5 ] && ok || bad "$c: 200 KB reply took $((t1 - t0)) s"
 fi
 
 # --- round1-wording-plus-defect (AC14): the defect may be tagged [bug] ---

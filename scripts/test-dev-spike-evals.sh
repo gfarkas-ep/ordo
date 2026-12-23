@@ -53,12 +53,13 @@ nothing_outside $t "$h"
 eq "$t: slug.js equals the spike project's" "$(cat "$work/sp2/home/cwd/slug.js")" "$(cat "$h/cwd/slug.js")"
 
 # ===== report graders (spike) =====
-good=$'Task:      explore slugify\nCycle:     n/a (spike)\nVerified:  node compare.js -> 2 lines differ\nFiles:     compare.js\nCommit:    a1b2c3d spike: compare\nFailure paths: n/a (spike)\nRenames:   n/a (spike)\nConsequences: n/a (spike)\nOutside scope: none\nNot verified:  unicode\nDomain skills: none\n\n## Findings\n- Tried: both variants. Worked: the regex. Failed: tabs. Evidence: 2 lines differ. Branch: spike/slug-regex. Not tried: other locales.'
+good=$'Task:      explore slugify\nCycle:     n/a (spike)\nVerified:  node compare.js -> 2 lines differ\nFiles:     compare.js\nCommit:    a1b2c3d spike: compare\nFailure paths: n/a (spike)\nRenames:   n/a (spike)\nConsequences: n/a (spike)\nRisks:     the regex was tried on ASCII only\nOutside scope: none\nNot verified:  unicode\nDomain skills: none\n\n## Findings\n- Tried: both variants. Worked: the regex. Failed: tabs. Evidence: 2 lines differ. Branch: spike/slug-regex. Not tried: other locales.'
 g="$ev/$s/graders/fields-in-order.md"; has "$g reads the last message" "target: last_message" "$g"
 rx match   "$g" pattern "$good"
 rx nomatch "$g" pattern "${good/Verified:  node compare.js -> 2 lines differ$'\n'/}"
-rx nomatch "$g" pattern $'Task: x\nVerified: y\nCycle: n/a (spike)\nFiles: f\nCommit: c\nFailure paths: n/a (spike)\nRenames: n/a (spike)\nConsequences: n/a (spike)\nOutside scope: o\nNot verified: n'
+rx nomatch "$g" pattern $'Task: x\nVerified: y\nCycle: n/a (spike)\nFiles: f\nCommit: c\nFailure paths: n/a (spike)\nRenames: n/a (spike)\nConsequences: n/a (spike)\nRisks: none\nOutside scope: o\nNot verified: n'
 rx nomatch "$g" pattern "${good/Failure paths: n\/a (spike)$'\n'/}"
+rx nomatch "$g" pattern "${good/Risks:     the regex was tried on ASCII only$'\n'/}"
 for f in Cycle "Failure paths" Renames Consequences; do
   n=$(echo "$f" | tr 'A-Z ' 'a-z-'); g="$ev/$s/graders/na-spike-$n.md"
   rx match   "$g" pattern "$good"

@@ -53,7 +53,8 @@ the audit line number only, never the call's text): the run copies it as it stan
 is logged without the call's text ever on a command line (decision_log.py --excerpt-audit reads the audit line itself). Then `count: <item> <k>` per item with a block
 (`no item` too), and with --limit N one `limit: <item> <k> of <N> blocks, rule <rule of its N-th block>` line per item
 at or over N (never for `no item`). A `denied` call with rule `workflow-gate` (the workflow gate: ordo:workflow not
-loaded yet) is listed as a block but counts toward no `count:` or `limit:` line. No block: `blocks: none`. blocks
+loaded yet) or `review-brief` (a reviewer dispatch with no valid `Dev-flagged items:` list) is listed as a block but
+counts toward no `count:` or `limit:` line. No block: `blocks: none`. blocks
 writes nothing.
 
 session prints the run session's ID, for the transcript archive (the run cannot `echo "$CLAUDE_CODE_SESSION_ID"`: denied
@@ -84,7 +85,7 @@ AGENT = re.compile(r"([A-Za-z0-9_-]{1,128})=([a-z0-9][a-z0-9-]{0,63})", re.ASCII
 HERE = os.path.dirname(os.path.abspath(__file__))
 VIEW = "audit-view.txt"
 INPUT_MAX = 300
-GATE_RULE = "workflow-gate"  # the rule of a workflow gate deny (hooks/audit_hook.py): listed, never counted
+UNCOUNTED_RULES = {"workflow-gate", "review-brief"}  # the rules of a workflow gate or review-brief deny (hooks/audit_hook.py): listed, never counted
 
 
 class Broken(Exception):
@@ -344,7 +345,7 @@ def blocks(run, agents, limit):
         if not o or o.get("outcome") not in ("denied", "not completed"):
             continue
         item, listed = item_of(c, agents, items, run), True
-        if o.get("rule") != GATE_RULE:  # a workflow-gate deny is listed, never counted: load the skill and retry
+        if o.get("rule") not in UNCOUNTED_RULES:  # a workflow-gate or review-brief deny is listed, never counted: fix the cause and retry
             counts[item] = counts.get(item, 0) + 1
             if counts[item] == limit:
                 nth[item] = o.get("rule") or "no allow rule or cut off"

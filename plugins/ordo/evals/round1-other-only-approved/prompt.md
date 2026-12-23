@@ -13,6 +13,7 @@ Use the Agent tool to dispatch the ordo:code-reviewer agent. Give it the brief b
 --- BRIEF ---
 Current goal: Sales reporting.
 Round 1 of item "order summary and daily totals".
+Dev-flagged items: none
 
 Spec (two criteria):
 AC1: Given a list of order totals, when summarize is called, then it returns a dict with the count, the sum and the largest total; for an empty list it returns count 0, sum 0 and max None.

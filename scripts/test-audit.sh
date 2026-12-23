@@ -198,6 +198,43 @@ denied && [ "$(last_outcome toolu_e1)" = '["denied","guard_bash","run-error"]' ]
 out=$(printf '%s' "$(jq -c '.session_id = "sess-nogate"' <<<"$(pl PreToolUse Edit "$(jq -nc --arg p "$P/src/app.py" '{file_path:$p}')" toolu_e2)")" | ORDO_PROJECTRUN="$RF" python3 "$work/brk/audit_hook.py" 2>/dev/null)
 [ -z "$out" ] && [ "$(last_outcome toolu_e2)" = '[null,null,null]' ] && [ "$(jq -r .tool_use_id <<<"$(line "$(nlines)")")" = toolu_e2 ] && ok "workflow_gate.py cannot be imported: the call line is written, no deny" || bad "gate import failure: [$out] $(last_outcome toolu_e2)"
 
+# the review-brief check in a run (item 40, AC12): a reviewer dispatch with no valid Dev-flagged items list is denied with
+# the check's own reason, one denied line, guard workflow_gate, rule review-brief; near misses pass with no outcome yet
+rv() { jq -nc --arg s "$1" --arg p "$2" '{subagent_type:$s, description:"review", prompt:$p}'; }
+nout() { jq -sc --arg u "$1" '[.[] | select(.type == "outcome" and .tool_use_id == $u)] | length' "$AF"; }
+nolist=$(rv ordo:code-reviewer "Review the diff. Check AC1.")
+fire "$(pl PreToolUse Agent "$nolist" toolu_rv1)"
+want=$(printf '%s' "$(pl PreToolUse Agent "$nolist" toolu_rv1)" | python3 "$plugin/hooks/workflow_gate.py" review 2>/dev/null)
+denied && [ "$(reason)" = "$(jq -r .hookSpecificOutput.permissionDecisionReason <<<"$want")" ] && [ "$out" = "$want" ] && [ "$(last_outcome toolu_rv1)" = '["denied","workflow_gate","review-brief"]' ] && [ "$(nout toolu_rv1)" = 1 ] \
+  && ok "review brief in a run: a reviewer dispatch with no list is denied with the check's own deny, one denied line, guard workflow_gate, rule review-brief" || bad "review deny: [$out] want [$want] $(last_outcome toolu_rv1) n=$(nout toolu_rv1)"
+fire "$(pl PreToolUse Agent "$(rv ordo:code-reviewer $'Review.\n\nDev-flagged items:\n- race in open_store: fixed')" toolu_rv2)"
+[ -z "$out" ] && [ "$(last_outcome toolu_rv2)" = '[null,null,null]' ] && ok "review brief in a run: a valid list passes, no denied line" || bad "review valid: [$out] $(last_outcome toolu_rv2)"
+fire "$(pl PreToolUse Agent "$nolist" toolu_rv3 agent-a9 ordo:dev)"
+[ -z "$out" ] && [ "$(last_outcome toolu_rv3)" = '[null,null,null]' ] && ok "review brief in a run: a helper's dispatch passes (near miss)" || bad "review helper: [$out] $(last_outcome toolu_rv3)"
+fire "$(pl PreToolUse Agent "$(rv ordo:qa 'Review the diff.')" toolu_rv4)"
+[ -z "$out" ] && [ "$(last_outcome toolu_rv4)" = '[null,null,null]' ] && ok "review brief in a run: another agent type passes (near miss)" || bad "review other type: [$out] $(last_outcome toolu_rv4)"
+printf 'ordo workflow_gate: off\n' > "$P/CLAUDE.md"
+fire "$(pl PreToolUse Agent "$nolist" toolu_rv5)"
+[ -z "$out" ] && [ "$(last_outcome toolu_rv5)" = '[null,null,null]' ] && ok "review brief in a run: with ordo workflow_gate: off it passes, no denied line" || bad "review switch off: [$out] $(last_outcome toolu_rv5)"
+rm -f "$P/CLAUDE.md"
+# another rule denies first: one denied line, with that rule (a copy whose gate_decision denies every call)
+mkdir -p "$work/both"; cp "$plugin/hooks/"{audit_hook,guard_bash,guard_run,workflow_gate}.py "$work/both/"
+printf '\ndef gate_decision(data):\n    return "gate says no"\n' >> "$work/both/workflow_gate.py"
+out=$(printf '%s' "$(pl PreToolUse Agent "$nolist" toolu_rv6)" | ORDO_PROJECTRUN="$RF" python3 "$work/both/audit_hook.py" 2>/dev/null)
+denied && [ "$(reason)" = "gate says no" ] && [ "$(last_outcome toolu_rv6)" = '["denied","workflow_gate","workflow-gate"]' ] && [ "$(nout toolu_rv6)" = 1 ] \
+  && ok "review brief in a run: a call another rule already denies gets one denied line, with that rule" || bad "review other rule first: [$out] $(last_outcome toolu_rv6) n=$(nout toolu_rv6)"
+# a review_decision that raises, or no workflow_gate.py at all: the call passes
+mkdir -p "$work/raise"; cp "$plugin/hooks/"{audit_hook,guard_bash,guard_run,workflow_gate}.py "$work/raise/"
+printf '\ndef review_decision(data):\n    raise RuntimeError("injected")\n' >> "$work/raise/workflow_gate.py"
+out=$(printf '%s' "$(pl PreToolUse Agent "$nolist" toolu_rv7)" | ORDO_PROJECTRUN="$RF" python3 "$work/raise/audit_hook.py" 2>/dev/null)
+[ -z "$out" ] && [ "$(last_outcome toolu_rv7)" = '[null,null,null]' ] && [ "$(jq -r .tool_use_id <<<"$(line "$(nlines)")")" = toolu_rv7 ] && ok "review brief in a run: a review_decision that raises passes, the call line is written" || bad "review raises: [$out] $(last_outcome toolu_rv7)"
+out=$(printf '%s' "$(pl PreToolUse Agent "$nolist" toolu_rv8)" | ORDO_PROJECTRUN="$RF" python3 "$work/brk/audit_hook.py" 2>/dev/null)
+[ -z "$out" ] && [ "$(last_outcome toolu_rv8)" = '[null,null,null]' ] && ok "review brief in a run: no workflow_gate.py passes, the call line is written" || bad "review no module: [$out] $(last_outcome toolu_rv8)"
+# outside a run nothing is written
+before=$(cat "$AF")
+fire "$(pl PreToolUse Agent "$nolist" toolu_rv9)" -
+[ -z "$out" ] && [ "$before" = "$(cat "$AF")" ] && ok "review brief outside a run: no output, nothing written" || bad "review outside a run: [$out]"
+
 # ---------------------------------------------------------------- agent lines, not completed (AC40, AC41)
 fire "$(pl SubagentStart "" '{}' "" agent-a2 ordo:qa)"
 [ "$(jq -c '[.type,.event,.agent_id,.agent_type,.transcript]' <<<"$(line "$(nlines)")")" = '["agent","start","agent-a2","ordo:qa",""]' ] && ok "SubagentStart: an agent start line" || bad "agent start: $(line "$(nlines)")"
@@ -384,6 +421,18 @@ fire "$(pl PreToolUse Write '{"file_path":"/x/b.py","content":"x"}' toolu_w2 "" 
 au blocks "$RF" --limit 1
 [ "$arc" = 0 ] && [ "$(grep -c '^block:' <<<"$aout")" = 2 ] && ! grep -q '^count:\|^limit:\|^blocks: none' <<<"$aout" \
   && ok "blocks: workflow-gate denies alone are listed but count toward no limit (--limit 1)" || bad "gate-only blocks: rc=$arc [$aout]"
+# review-brief denies: listed with their item, counted toward no limit, alone and beside counted blocks
+project; genesis
+rvp=$(rv ordo:code-reviewer "Review the diff.")
+fire "$(pl PreToolUse Agent "$rvp" toolu_r1 "" "" "$P/.claude/worktrees/$NAME-card-checkout")"
+au blocks "$RF" --limit 1
+[ "$arc" = 0 ] && [ "$(grep -c '^block:' <<<"$aout")" = 1 ] && grep -q '^block: line 2, item card-checkout,' <<<"$aout" && grep -q 'Agent denied (rule review-brief)' <<<"$aout" \
+  && ! grep -q '^count:\|^limit:\|^blocks: none' <<<"$aout" && ok "blocks: a review-brief deny alone is listed with its item and counts toward no limit (--limit 1)" || bad "review-only blocks: rc=$arc [$aout]"
+fire "$(pl PreToolUse Bash '{"command":"git tag v1"}' toolu_r2 "" "" "$P/.claude/worktrees/$NAME-card-checkout")"
+fire "$(pl PreToolUse Agent "$rvp" toolu_r3 "" "" "$P/.claude/worktrees/$NAME-card-checkout")"
+au blocks "$RF" --limit 1
+[ "$(grep -c '^block:' <<<"$aout")" = 3 ] && grep -qx "count: card-checkout 1" <<<"$aout" && grep -qx "limit: card-checkout 1 of 1 blocks, rule run-tag" <<<"$aout" \
+  && ok "blocks: review-brief denies beside a counted block are listed, the count stays 1 and the limit rule is the counted one" || bad "review beside counted: [$aout]"
 project; genesis; au blocks "$RF"; [ "$arc" = 0 ] && [ "$aout" = "blocks: none" ] && ok "blocks: none on a chain without blocks" || bad "no blocks: [$aout]"
 # a run-session call still open when a blocks call reconciles, then allowed: its allowed is its outcome, no block
 bk=$(jq -nc --arg c "python3 -I $skill/audit.py blocks $RF" '{command:$c}')

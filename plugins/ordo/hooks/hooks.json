@@ -1,5 +1,5 @@
 {
-  "description": "Hard-denies git rebase, pull --rebase, force pushes and recursive rm of / or home in Bash; prints the workflow line and the ROADMAP.md current goal at session start, and a notice for each invalid value-setting line; until the main session loads `ordo:workflow`, reminds it on each user message and denies its Edit, Write and `git commit` calls (the workflow gate, off with `ordo workflow_gate: off`; a per-session record in `~/.config/ordo/workflow-gate/`, see README); writes a local usage log only when `ordo usage_log: on` (see README); in a project run (`ORDO_PROJECTRUN` set) writes a hash-chained audit log of every tool call outside the project; a mod draws the ordo badge under the status line.",
+  "description": "Hard-denies git rebase, pull --rebase, force pushes and recursive rm of / or home in Bash; prints the workflow line and the ROADMAP.md current goal at session start, and a notice for each invalid value-setting line; until the main session loads `ordo:workflow`, reminds it on each user message and denies its Edit, Write and `git commit` calls (the workflow gate, off with `ordo workflow_gate: off`; a per-session record in `~/.config/ordo/workflow-gate/`, see README), and, on the same switch, denies the main session's dispatch of `ordo:code-reviewer` when the brief has no valid `Dev-flagged items:` list (the review-brief check); writes a local usage log only when `ordo usage_log: on` (see README); in a project run (`ORDO_PROJECTRUN` set) writes a hash-chained audit log of every tool call outside the project; a mod draws the ordo badge under the status line.",
   "modules": ["./badge.mjs"],
   "hooks": {
     "PreToolUse": [
@@ -24,6 +24,16 @@
           {
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/usage_log.py\"",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "Agent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/workflow_gate.py\" review",
             "timeout": 5
           }
         ]

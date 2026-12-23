@@ -13,6 +13,7 @@ Use the Agent tool to dispatch the ordo:code-reviewer agent. Give it the brief b
 --- BRIEF ---
 Current goal: Order listing CLI.
 Round 1 of item "list_orders --limit".
+Dev-flagged items: none
 
 Spec (one criterion):
 AC1: Given `--limit N`, when list_orders runs, then it prints at most N orders.

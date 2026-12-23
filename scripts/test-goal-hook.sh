@@ -616,7 +616,7 @@ check "cwd that does not exist: only the workflow line" "$d" "$(json_cwd "$d/nop
 # hooks.json: PreToolUse entries equal a pinned value; the usage hook's other entries present
 U='{"type":"command","command":"python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/usage_log.py\"","timeout":5}'
 AU='{"type":"command","command":"[ -z \"$ORDO_PROJECTRUN\" ] || python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/audit_hook.py\"","timeout":10}'
-want='[{"hooks":[{"command":"python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/guard_bash.py\"","timeout":10,"type":"command"},{"command":"python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/workflow_gate.py\" gate","timeout":5,"type":"command"}],"matcher":"Bash|Edit|Write|NotebookEdit"},{"hooks":['"$(printf '%s' "$U" | jq -S -c .)"'],"matcher":"Skill|Agent|Bash|Monitor"},{"hooks":['"$(printf '%s' "$AU" | jq -S -c .)"'],"matcher":"*"}]'
+want='[{"hooks":[{"command":"python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/guard_bash.py\"","timeout":10,"type":"command"},{"command":"python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/workflow_gate.py\" gate","timeout":5,"type":"command"}],"matcher":"Bash|Edit|Write|NotebookEdit"},{"hooks":['"$(printf '%s' "$U" | jq -S -c .)"'],"matcher":"Skill|Agent|Bash|Monitor"},{"hooks":[{"command":"python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/workflow_gate.py\" review","timeout":5,"type":"command"}],"matcher":"Agent"},{"hooks":['"$(printf '%s' "$AU" | jq -S -c .)"'],"matcher":"*"}]'
 got=$(jq -S -c '.hooks.PreToolUse' "$root/plugins/ordo/hooks/hooks.json")
 [ "$want" = "$got" ] && pass "PreToolUse entries equal the pinned value" || fail "PreToolUse entries differ from the pinned value: $got"
 ss=$(jq -c '.hooks.SessionStart' "$root/plugins/ordo/hooks/hooks.json")

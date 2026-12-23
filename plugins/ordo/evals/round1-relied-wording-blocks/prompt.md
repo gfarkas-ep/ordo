@@ -13,6 +13,7 @@ Use the Agent tool to dispatch the ordo:code-reviewer agent. Give it the brief b
 --- BRIEF ---
 Current goal: Release checks.
 Round 1 of item "check status line".
+Dev-flagged items: none
 
 Spec (one criterion):
 AC1: Given all checks pass, when check.py runs, then it prints one status line and exits 0.

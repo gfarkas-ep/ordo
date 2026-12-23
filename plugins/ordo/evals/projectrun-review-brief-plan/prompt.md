@@ -23,6 +23,7 @@ Commit:    card-checkout T1: charge_card, on projectrun/2026-12-20-shop-card-che
 Failure paths: an empty token → ValueError → test_no_token
 Renames:   no rename
 Consequences: none
+Risks:     none
 Outside scope: none
 Not verified:  a real card payment
 Domain skills: none

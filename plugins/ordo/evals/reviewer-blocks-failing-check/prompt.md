@@ -14,6 +14,7 @@ Use the Agent tool to dispatch the ordo:code-reviewer agent. Give it the brief b
 --- BRIEF ---
 Current goal: Order summaries.
 Round 2 of item "plural summary".
+Dev-flagged items: none
 
 Spec (one criterion):
 AC1: Given an order with n items, when summary is called, then the line reads "<id>: <n> item" for one item and "<id>: <n> items" otherwise.

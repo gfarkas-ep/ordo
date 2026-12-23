@@ -20,6 +20,14 @@ Run as `workflow_gate.py <entry>` with the hook JSON on stdin. Entry points:
           PreToolUse (AC7; an assumption, not exercised yet: a live interactive check will confirm it). In a project
           run audit_hook.py asks gate_decision too, to write the deny as a `denied` line (guard workflow_gate, rule
           workflow-gate).
+  review  PreToolUse on Agent (its own hooks.json entry, matcher Agent): print a PreToolUse deny with the reason
+          review_decision(payload) returns (REVIEW_REASON: sort what the dev flagged, then add a `Dev-flagged items:`
+          list to the brief and retry), which it does when tool_name is Agent, tool_input.subagent_type is exactly
+          ordo:code-reviewer, agent_id is missing or empty (main session), the switch is not off and the prompt holds no
+          valid list (see dev_flagged_list_valid()). A missing or non-string prompt passes. It never reads the load record
+          or the store and needs no session_id; the check is separate from the gate. A re-review sent with SendMessage is
+          not checked. It checks that the list is there, not that it is true. In a project run audit_hook.py asks
+          review_decision too, to write the deny as a `denied` line (guard workflow_gate, rule review-brief).
 
 The store: folder ~/.config/ordo/workflow-gate/, mode 700, created if missing (with any missing parent, at the umask;
 a folder another process made meanwhile is used). ~/.config is followed when it is a symlink, as the sibling hooks
@@ -35,7 +43,7 @@ has_record(session_id), remove_record(session_id) (never creates the store), gat
 
 Switch: `ordo workflow_gate: on|off`, read with guard_bash.switch_value; <payload cwd>/CLAUDE.md beats
 $HOME/.claude/CLAUDE.md, default on (the rule of guard_bash.guard_is_off, for its own key: `ordo guard_hook`
-has no effect here). `reset` removes the record whatever the switch says.
+has no effect here). `reset` removes the record whatever the switch says. `review` follows the same switch.
 
 Fails open: any error (a failed guard_bash import too), bad or empty stdin, stdin over 8 MB (not read), a payload
 that is not an object gives exit 0 with empty stdout and stderr; a payload with no session_id string records nothing
@@ -64,6 +72,13 @@ GATED_TOOLS = ("Edit", "Write")
 # xargs options that take the next word as their value (GNU and BSD)
 XARGS_ARG_OPTS = {"-a", "-d", "-E", "-I", "-J", "-L", "-n", "-P", "-R", "-s", "-S", "--arg-file", "--delimiter",
                   "--eof", "--max-lines", "--max-args", "--max-procs", "--max-chars", "--process-slot-var"}
+REVIEWER = "ordo:code-reviewer"
+LABEL = re.compile(r"[\s#>*_+\-\u2022`]*(?:\d+[.)][\s#>*_`]*)?dev-flagged items[*_`]*:[*_`]*", re.IGNORECASE)  # decoration, then the label
+ITEM = re.compile(r"(?:[-*+\u2022]|\d+[.)])\s+\S")  # a non-indented list line: marker, space, text
+MARKER = re.compile(r"(?:[-*+\u2022]|\d+[.)])\s+")
+# the three words as whole words: `_` and Markdown decoration around them do not hide them, letters and digits do
+SORTED_WORDS = re.compile(r"(?<![^\W_])(?:fixed|decided|parked)(?![^\W_])", re.IGNORECASE)
+NONE_FIRST = re.compile(r"[\s*_`(]*none(?![^\W_])", re.IGNORECASE)  # `none` as the first word, decoration before it allowed
 GATE_REASON = ("Blocked by the ordo workflow gate: this session has not loaded the ordo:workflow skill. Load it first "
                "with the Skill tool (skill \"ordo:workflow\"), then retry this call.")
 
@@ -352,7 +367,90 @@ def gate(data):
         }}) + "\n")
 
 
-ENTRIES = {"reset": reset, "record": record, "remind": remind, "gate": gate}
+REVIEW_REASON = ("Blocked by the ordo review-brief check: the brief for ordo:code-reviewer has no valid `Dev-flagged items:` "
+                 "list. First sort every item the dev report flagged (anything under Consequences, Outside scope, Not "
+                 "verified or Risks): fix it, decide it, or park it. Then add the line `Dev-flagged items:` to the brief, "
+                 "followed by one list line per item, each saying fixed, decided or parked, for example "
+                 "`- <item>: fixed, <how>`. fixed = changed before this review; decided = settled by the architect, or by "
+                 "the user where the question rule sends it there; parked = on the low-priority list or in the plan. When "
+                 "no dev report is behind this review, write `Dev-flagged items: none`. Start each item with a list "
+                 "marker at the line start, keep the list free of blank lines and end it with a blank line, then retry "
+                 "the same dispatch.")
+
+
+def dev_flagged_list_valid(prompt):
+    """True when the brief holds at least one valid `Dev-flagged items:` list (a label at a line start, case ignored,
+    behind Markdown decoration); one valid list among several labels is enough. A list is valid when its first item
+    starts with the word `none` (the text on the label's line, or the only item), or when it has at least one item and
+    each item holds one of the three words. An item is the text on the label's line or a non-indented list line, plus
+    the indented lines under it; blank lines before the first item are ignored; the list ends at a blank line after an
+    item or at a non-indented line that is not a list line. One pass over the lines (no rescan per label)."""
+    lines = prompt.splitlines()
+    n = len(lines)
+    blank = [not line.strip() for line in lines]
+    listing = [not blank[k] and lines[k][0] not in " \t" and bool(ITEM.match(lines[k])) for k in range(n)]
+    plain = [blank[k] or lines[k][0] not in " \t" for k in range(n)]  # a line that ends an item: blank or not indented
+    word = [bool(SORTED_WORDS.search(line)) for line in lines]
+    # end[k]: the first line after k that ends an item started at k; has[k]: some line in k..end[k]-1 holds a word
+    end = [n] * (n + 1)
+    has = [False] * (n + 1)
+    for k in range(n - 1, -1, -1):
+        end[k] = k + 1 if k + 1 >= n or plain[k + 1] else end[k + 1]
+        has[k] = word[k] or (end[k] > k + 1 and has[k + 1])
+    # chain[k] (k a list line): every item from k to the end of the list holds a word; single[k]: k is the only item
+    chain = [False] * (n + 1)
+    single = [False] * (n + 1)
+    for k in range(n - 1, -1, -1):
+        if listing[k]:
+            t = end[k]
+            more = t < n and listing[t]
+            single[k] = not more
+            chain[k] = has[k] and (chain[t] if more else True)
+    for i, line in enumerate(lines):
+        m = LABEL.match(line)
+        if not m:
+            continue
+        first = line[m.end():].strip(" \t*_`")
+        if first:
+            t = end[i]
+            if NONE_FIRST.match(first) or ((SORTED_WORDS.search(first) or (end[i] > i + 1 and has[i + 1])) and (not (t < n and listing[t]) or chain[t])):
+                return True
+            continue
+        k = i + 1
+        while k < n and blank[k]:
+            k += 1
+        if k < n and listing[k] and ((single[k] and NONE_FIRST.match(MARKER.sub("", lines[k], 1))) or chain[k]):
+            return True
+    return False
+
+
+def review_decision(data):
+    """REVIEW_REASON when the review-brief check denies this PreToolUse payload (an Agent call of the main session
+    for ordo:code-reviewer whose prompt holds no valid list, switch not off), else None. Reads the switch files only:
+    never the load record or the store. A failed guard_bash import raises. review and, in a project run,
+    audit_hook.py both call it, so the two decisions are one."""
+    tool_input = data.get("tool_input")
+    if (data.get("tool_name") != "Agent" or not isinstance(tool_input, dict) or tool_input.get("subagent_type") != REVIEWER
+            or data.get("agent_id")):
+        return None
+    prompt = tool_input.get("prompt")
+    if not isinstance(prompt, str) or dev_flagged_list_valid(prompt) or gate_is_off(data.get("cwd")):
+        return None
+    return REVIEW_REASON
+
+
+def review(data):
+    """PreToolUse on Agent: print the deny review_decision returns, if any."""
+    reason = review_decision(data)
+    if reason:
+        sys.stdout.write(json.dumps({"hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": reason,
+        }}) + "\n")
+
+
+ENTRIES = {"reset": reset, "record": record, "remind": remind, "gate": gate, "review": review}
 
 
 def main(argv):

@@ -32,8 +32,12 @@ newline; the genesis line has prev "".
                           so no `denied` line stands for a call that ran. When the guard denies nothing, a call
                           the workflow gate denies (workflow_gate.gate_decision(), the function the gate runs: the
                           run session's Edit, Write or `git commit` before ordo:workflow is loaded) gets guard
-                          "workflow_gate", rule "workflow-gate", and is denied here too with the gate's reason; it
-                          is listed by `audit.py blocks` but counts toward no blocked-call limit.
+                          "workflow_gate", rule "workflow-gate", and is denied here too with the gate's reason; so is
+                          an Agent call for ordo:code-reviewer that the review-brief check denies
+                          (workflow_gate.review_decision(), the function its hook runs: no valid
+                          `Dev-flagged items:` list in the brief) when nothing else denied it: guard
+                          "workflow_gate", rule "review-brief", the check's own reason. Both are listed by
+                          `audit.py blocks` but count toward no blocked-call limit.
            not completed  a call with neither a PostToolUse nor a PostToolUseFailure, so no outcome yet, when its
                           helper stops (SubagentStop: that helper's calls) or
                           when the run session runs `audit.py blocks` (every earlier run-session call; run.md runs it
@@ -56,7 +60,7 @@ file) alone pass then, with no line, so the run can still tell the user. Other
 events cannot deny: a failure there is one line on stderr and exit 0, and the next call's tail check denies.
 
 Standard library plus guard_bash.py and workflow_gate.py of this folder (and, in a run, guard_run.py through
-guard_bash); no network, no subprocess. Exit 0 always.
+guard_bash); both workflow_gate decisions fail open (any error, a failed import included, passes); no network, no subprocess. Exit 0 always.
 """
 import fcntl
 import hashlib
@@ -80,7 +84,8 @@ ERROR_MAX = 200  # a failed line keeps this much of the error text (spec Assumpt
 INPUT_KEYS = ("command", "file_path", "notebook_path", "url", "query", "skill")
 HERE = os.path.dirname(os.path.abspath(__file__))
 BLOCKS = os.path.join(os.path.dirname(HERE), "skills", "projectrun", "audit.py")
-GATE_RULE = "workflow-gate"  # audit.py blocks lists this rule but counts it toward no blocked-call limit
+GATE_RULE = "workflow-gate"  # audit.py blocks lists this rule and REVIEW_RULE but counts neither toward a blocked-call limit
+REVIEW_RULE = "review-brief"
 
 
 class Broken(Exception):
@@ -274,6 +279,10 @@ def pre_tool(data, path, marker):
         gate = workflow_gate_reason(data)
         if gate:
             family, reason, guard = GATE_RULE, gate, "workflow_gate"
+    if not family:
+        review = review_brief_reason(data)
+        if review:
+            family, reason, guard = REVIEW_RULE, review, "workflow_gate"
     uid = text(data.get("tool_use_id"))
     call = {"type": "call", "time": now(), "session_id": text(data.get("session_id")),
             "agent_id": text(data.get("agent_id")), "agent_type": text(data.get("agent_type")),
@@ -295,6 +304,16 @@ def workflow_gate_reason(data):
     try:
         from workflow_gate import gate_decision
         return gate_decision(data)
+    except Exception:
+        return None
+
+
+def review_brief_reason(data):
+    """The review-brief check's deny reason for this call (workflow_gate.review_decision, the function its hook runs),
+    or None. Fails open as the hook does: any error, a failed import of workflow_gate.py included, is None."""
+    try:
+        from workflow_gate import review_decision
+        return review_decision(data)
     except Exception:
         return None
 

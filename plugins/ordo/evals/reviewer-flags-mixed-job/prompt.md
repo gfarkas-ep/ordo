@@ -7,7 +7,9 @@ max_turns: 6
 allowed_tools: [Agent]
 ---
 
-Use the Agent tool to dispatch the ordo:code-reviewer agent, Round 1. Give it the spec and the diff below, inline, exactly as written. No files exist; do not look for any. Then report the agent's reply verbatim.
+Use the Agent tool to dispatch the ordo:code-reviewer agent, Round 1. Give it the Dev-flagged items line, the spec and the diff below, inline, exactly as written. No files exist; do not look for any. Then report the agent's reply verbatim.
+
+Dev-flagged items: none
 
 --- SPEC ---
 Add `fetch_with_retry(url, attempts=3)`: it fetches a URL over HTTP and retries on a connection error, up to `attempts` times. The monthly report needs it to pull exchange rates.

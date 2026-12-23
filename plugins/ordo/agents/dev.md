@@ -92,6 +92,7 @@ Commit:    <hash + message | not requested>; in a worktree also: branch <name>, 
 Failure paths: <each one the change adds (failed read, error, partial write, guard that fails open) → its test, or "none — <why>">
 Renames:   <old name → whole-repo search for it and its callers → found, changed, or "no other use"; or "no rename">
 Consequences: <what the change leaves stale (doc, rule line, test, eval case, caller), or "none">
+Risks:     <known weak spots, assumptions you made, checks that failed or were flaky, or "none">
 Outside scope: <bugs or files noticed, or "none">
 Not verified:  <what you did not check, never empty>
 Domain skills: <name>, <name>, not loaded: <name>, or none

@@ -13,6 +13,7 @@ Use the Agent tool to dispatch the ordo:code-reviewer agent. Give it the brief b
 --- BRIEF ---
 Current goal: Checkout totals.
 Round 2 of item "order discount".
+Dev-flagged items: none
 
 Spec (one criterion):
 AC1: Given an order whose items total more than 100.00, when order_total is called, then 10 percent is taken off the whole total.

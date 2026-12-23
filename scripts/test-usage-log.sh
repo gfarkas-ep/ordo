@@ -788,7 +788,7 @@ UE='{"type":"command","command":"python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/usage_log
 pt=$(jq -c '.hooks.PreToolUse[1]' "$hj")
 [ "$pt" = '{"matcher":"Skill|Agent|Bash|Monitor","hooks":['"$UE"']}' ] && pass "hooks.json: PreToolUse usage_log entry (Skill|Agent|Bash|Monitor), after the guard's Bash entry" || fail "PreToolUse[1]: $pt"
 pg=$(jq -c '.hooks.PreToolUse[0]' "$hj")
-[ "$pg" = '{"matcher":"Bash|Edit|Write|NotebookEdit","hooks":[{"type":"command","command":"python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/guard_bash.py\"","timeout":10},{"type":"command","command":"python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/workflow_gate.py\" gate","timeout":5}]}' ] && [ "$(jq '.hooks.PreToolUse|length' "$hj")" = 3 ] && pass "hooks.json: the guard's PreToolUse entry is first, the guard command listed first and unchanged, the workflow gate next to it (the audit hook's is third, scripts/test-audit.sh)" || fail "PreToolUse[0]: $pg"
+[ "$pg" = '{"matcher":"Bash|Edit|Write|NotebookEdit","hooks":[{"type":"command","command":"python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/guard_bash.py\"","timeout":10},{"type":"command","command":"python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/workflow_gate.py\" gate","timeout":5}]}' ] && [ "$(jq '.hooks.PreToolUse|length' "$hj")" = 4 ] && pass "hooks.json: the guard's PreToolUse entry is first, the guard command listed first and unchanged, the workflow gate next to it (the review-brief check's is third, scripts/test-review-brief.sh; the audit hook's is last, scripts/test-audit.sh)" || fail "PreToolUse[0]: $pg"
 for ev in PostToolUse PostToolUseFailure; do
   pa=$(jq -c "[.hooks.${ev}[0]]" "$hj")
   [ "$pa" = '[{"matcher":"Agent|Skill|Bash|Monitor","hooks":['"$UE"']}]' ] && pass "hooks.json: $ev Agent|Skill|Bash|Monitor usage_log entry" || fail "$ev: $pa"
