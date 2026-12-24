@@ -1,13 +1,17 @@
 #!/bin/bash
-# Tests for plugins/ordo/skills/projectrun/start_check.py (check, cleanup). Free: temp folder per case, no network, no model.
+# Tests for plugins/ordo/skills/projectrun/start_check.py (check, cleanup; the trial: test-trial.sh). Free: temp folder per case, no network, no model.
 # Seam: script argv + HOME + a project folder -> stdout, stderr, exit code and the files left behind.
+# The tests run a copy of the skill folder whose `writable_folders` is a stub: the stand-in programs here lie in the
+# machine's temp folder, which check refuses on the PATH. Two cases use a copy without that stub. In both copies the managed
+# settings folder is $work/machine, missing but for one case, so this machine's own is never read. Everything else of the
+# copies is the shipped code.
 # HOME points at a temp folder, so the real ~/.claude.json and ~/.config are never read. Set START_CHECK=<path> to test
 # another copy.
 set -u
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 skill=$root/plugins/ordo/skills/projectrun
-S=${START_CHECK:-$skill/start_check.py}
+SRC=${START_CHECK:-$skill/start_check.py}
 tmp_root=${TMPDIR:-/tmp}
 tmp_root=${tmp_root%/}
 work=$(mktemp -d "$tmp_root/start-check-test.XXXXXX")
@@ -17,6 +21,7 @@ cleanup() {
   fi
 }
 trap cleanup EXIT
+[ "$(uname -s)" != Linux ] || unset TMPDIR  # sandbox.py refuses a TMPDIR that holds the home folder, which lies in $work
 
 command -v python3 >/dev/null || { echo "python3 is required" >&2; exit 2; }
 command -v git >/dev/null || { echo "git is required" >&2; exit 2; }
@@ -28,7 +33,29 @@ ok() { echo "ok   - $1"; pass=$((pass + 1)); }
 bad() { echo "FAIL - $1"; fail=$((fail + 1)); }
 
 export HOME=$work/home
-unset ORDO_USAGE_NOW
+unset ORDO_USAGE_NOW CLAUDE_CONFIG_DIR XDG_CONFIG_HOME GIT_CONFIG_GLOBAL
+# a fake claude that only answers `claude sandbox status` with $work/status, and stand-ins for the Linux sandbox programs;
+# the PATH holds nothing else of the machine than python3, git and the system folders
+work=$(cd "$work" && pwd -P)
+mkdir "$work/bin" "$work/temp"
+cp -R "$(dirname "$SRC")" "$work/skill"; S=$work/skill/start_check.py
+python3 -I -c 'import re, sys
+p, folder = sys.argv[1:]; t, n = re.subn(r"(?m)^MANAGED = .*$", lambda m: "MANAGED = %r" % folder, open(p).read())
+assert n == 1; open(p, "w").write(t)' "$work/skill/sandbox.py" "$work/machine" || { echo "copy failed" >&2; exit 2; }
+cp -R "$work/skill" "$work/shipped"  # before the stub: with the shipped writable_folders
+python3 -I -c 'import sys
+p, folder = sys.argv[1:]; t = open(p).read(); mark = "\nif __name__ =="
+assert t.count(mark) == 1; open(p, "w").write(t.replace(mark, "\ndef writable_folders():\n    return [%r]\n\n" % folder + mark))' "$S" "$work/temp" || { echo "copy failed" >&2; exit 2; }
+cat > "$work/bin/claude" <<SH
+#!/bin/sh
+echo "\$*" >> "$work/claude-calls"
+[ "\$*" = "sandbox status" ] || exit 9
+cat "$work/status"
+SH
+printf '#!/bin/sh\n' | tee "$work/bin/bwrap" > "$work/bin/socat"
+chmod +x "$work/bin/claude" "$work/bin/bwrap" "$work/bin/socat"
+PATH=$work/bin:$(dirname "$(command -v python3)"):$(dirname "$(command -v git)"):/usr/bin:/bin
+STATUS='{"statusVersion":3,"available":false,"supported":true,"enabled":false,"unavailableReason":null}'
 RUN=docs/projectruns/2026-12-20-shop
 PP=docs/plans/2026-12-20-shop.md
 
@@ -61,8 +88,8 @@ P=
 # project: a fresh project that passes every check (sets P, the physical path of its root)
 project() {
   n=$((n + 1)); mkdir -p "$work/p$n"; P=$(cd "$work/p$n" && pwd -P)
-  rm -rf "${work:?}/home"; mkdir -p "$HOME"
-  (cd "$P" && git init -q -b main . && git config user.email t@t && git config user.name t && git commit -q --allow-empty -m init) ||
+  rm -rf "${work:?}/home"; mkdir -p "$HOME"; echo "$STATUS" > "$work/status"
+  (cd "$P" && git init -q -b main . && git config user.email t@t && git config user.name t && git commit -q --allow-empty -m init && git switch -q -c projectrun/2026-12-20-shop) ||
     { echo "git init failed" >&2; exit 2; }
   mkdir -p "$P/docs/specs" "$P/docs/plans"
   printf '## Spec\n- AC1: x\n' > "$P/docs/specs/2026-12-20-shop.md"
@@ -269,6 +296,112 @@ check
 for p in 'missing project spec' 'missing plan of item checkout' 'no combined check' 'target branch missing' 'transcripts not ignored' 'no 7-day reading' 'not trusted'; do
   grep -q "^refused: $p" <<<"$out" && ok "check: all at once names: $p" || bad "check: all at once misses: $p"
 done
+
+# ---------------------------------------------------------------- the sandbox (AC2, AC10)
+project; check; [ "$(sort -u "$work/claude-calls")" = "sandbox status" ] && ok "check: asks claude nothing but its sandbox status" || bad "check: claude calls [$(sort -u "$work/claude-calls")]"
+project; echo '{"supported":false,"unavailableReason":null}' > "$work/status"; check
+refused "check: a system the sandbox does not support is refused" '^refused: no sandbox: Claude Code does not support its sandbox on this system: .*macOS, Linux or WSL2'
+project; echo '{"supported":true,"unavailableReason":"bubblewrap is blocked by AppArmor"}' > "$work/status"; check
+refused "check: the reason Claude Code gives is named" '^refused: no sandbox: bubblewrap is blocked by AppArmor$'
+for t in '' 'error: unknown command' '[]'; do
+  project; echo "$t" > "$work/status"; check; passes "check: a status that says nothing [$t] is left to the programs and the trial"
+done
+project; mv "$work/bin/claude" "$work/claude-away"; check; mv "$work/claude-away" "$work/bin/claude"
+refused "check: no claude on the PATH is refused" '^refused: no sandbox: claude is not on the PATH'
+# programs <platform>: what the check says about the sandbox programs of a platform, with only $work/some on the PATH
+programs() { PATH=$work/some "$(command -v python3)" -I -c 'import sys; sys.path.insert(0, sys.argv[1]); sys.dont_write_bytecode = True
+import start_check; print("\n".join(start_check.sandbox_problems(sys.argv[2])))' "$(cd "$(dirname "$S")" && pwd -P)" "$1"; }
+mkdir "$work/some"; cp "$work/bin/claude" "$work/some/"; ln -s "$(command -v cat)" "$work/some/cat"; echo "$STATUS" > "$work/status"
+[ "$(programs linux)" = "no sandbox: bwrap and socat not found on the PATH: install bubblewrap and socat" ] && ok "check: Linux without bwrap and socat is refused with what to install" || bad "check: Linux programs [$(programs linux)]"
+cp "$work/bin/bwrap" "$work/some/"; [ "$(programs linux)" = "no sandbox: socat not found on the PATH: install socat" ] && ok "check: only the missing one is named" || bad "check: Linux socat [$(programs linux)]"
+cp "$work/bin/socat" "$work/some/"; [ -z "$(programs linux)" ] && ok "check: Linux with both passes (near miss)" || bad "check: Linux both [$(programs linux)]"
+grep -q '^no sandbox: .*macOS, Linux or WSL2' <<<"$(programs win32)" && ok "check: native Windows is refused" || bad "check: win32 [$(programs win32)]"
+# managed settings outrank the run's own file; the folder is a parameter
+managed() { python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); sys.dont_write_bytecode = True
+import start_check; print("\n".join(start_check.managed_problems(sys.argv[2])))' "$(cd "$(dirname "$S")" && pwd -P)" "$work/managed"; }
+mkdir -p "$work/managed/managed-settings.d"; M=$work/managed/managed-settings
+echo '{"sandbox": {"enabled": false, "failIfUnavailable": false}}' > "$M.json"; echo '{"sandbox": {"allowUnsandboxedCommands": true}}' > "$M.d/a.json"
+[ "$(managed)" = "managed settings $M.json set sandbox.enabled to false, which outranks the run's own limits: whoever manages this machine must take it out
+managed settings $M.json set sandbox.failIfUnavailable to false, which outranks the run's own limits: whoever manages this machine must take it out
+managed settings $M.d/a.json set sandbox.allowUnsandboxedCommands to true, which outranks the run's own limits: whoever manages this machine must take it out" ] &&
+  ok "check: managed settings that switch a limit off are refused, each named" || bad "check: managed [$(managed)]"
+echo '{"sandbox": {"enabled": true, "failIfUnavailable": true, "allowUnsandboxedCommands": false, "excludedCommands": ["x *"]}}' > "$M.json"; echo '{}' > "$M.d/a.json"
+[ -z "$(managed)" ] && ok "check: managed settings that loosen none of the three pass (near miss)" || bad "check: managed near miss [$(managed)]"
+echo '{' > "$M.d/a.json"; [ "$(managed)" = "managed settings unknown: $M.d/a.json cannot be read" ] && ok "check: managed settings that cannot be read are refused" || bad "check: managed unreadable [$(managed)]"
+# the check command itself looks at them, in this machine's folder ($work/machine in the copy)
+project; mkdir "$work/machine"; echo '{"sandbox": {"enabled": false}}' > "$work/machine/managed-settings.json"; check; rm -r "$work/machine"
+refused "check: managed settings that switch the sandbox off refuse the start" "^refused: managed settings $work/machine/managed-settings\.json set sandbox\.enabled to false, "
+# what sandbox.py refuses
+project; printf '\nSandbox network: *\n' >> "$P/$PP"; check; refused "check: what sandbox.py refuses is refused here" '^refused: .*it would open every website$'
+project; git -C "$P" config extensions.worktreeConfig true; check; refused "check: extensions.worktreeConfig is refused here" '^refused: .*extensions\.worktreeConfig'
+project; rm "$P/$PP"; check; [ "$(grep -c 'missing project plan' <<<"$out")" = 1 ] && ok "check: a problem two checks find is one line" || bad "check: doubled line [$out]"
+
+# ---------------------------------------------------------------- git, PATH, the target branch
+project; mkdir "$work/old"; printf '#!/bin/sh\n[ "$1" = version ] && { echo "git version 2.37.9"; exit; }\nexec "%s" "$@"\n' "$(command -v git)" > "$work/old/git"; chmod +x "$work/old/git"
+PATH=$work/old:$PATH check; refused "check: git older than 2.38 is refused" '^refused: git: needs git 2\.38 or later$'
+sed -i.bak 's/2\.37\.9/2.38.0/' "$work/old/git"; PATH=$work/old:$PATH check; passes "check: git 2.38.0 passes (near miss)"
+
+project; if git -C "$P" refs migrate --ref-format=reftable 2>/dev/null; then
+  check; refused "check: a repository in git's reftable format is refused, with the setting and the fix" '^refused: git: extensions\.refStorage = reftable .*: git refs migrate --ref-format=files$'
+  [ "$(refusals)" = 1 ] && ok "check: that is the only refusal line" || bad "check: reftable, more lines [$out]"
+  git -C "$P" refs migrate --ref-format=files; check; passes "check: the fix it prints makes it pass"
+else
+  echo "skip - a reftable repository (this git cannot make one)"
+fi
+
+project; mkdir -p "$P/tools" "$work/links$n"; ln -s "$P/tools" "$work/links$n/t"; ln -s "$work/bin" "$P/out"
+for e in "tools" "." "$P/tools" "$P" "$work/links$n/t" "$P/out" "$P/not/there"; do
+  PATH=$PATH:$e check; refused "check: PATH entry ${e/#"$work"/<work>} is refused" "^refused: PATH holds .*${e##*/}.*: take it out"
+done
+for v in ":$PATH" "$PATH:" "${PATH/:/::}"; do PATH=$v check; refused "check: an empty PATH entry is refused" '^refused: PATH holds an empty entry'; done
+PATH=$PATH:$work/links$n:$work/nowhere:${P}x/bin check; passes "check: folders outside the project, there or not, pass (near miss)"
+mkdir "$work/links$n/b"; ln -s "$P/tools/python3" "$work/links$n/b/python3"
+PATH=$PATH:$work/links$n/b check; refused "check: a python3 on the PATH that links into the project is refused" "^refused: PATH holds .*/b/python3, which leads into the project"
+
+# a folder a script of the run can write ($work/temp stands for the temp folder)
+project; mkdir -p "$work/temp/b" "$work/temp/in" "$work/links$n/c" "$work/links$n/d"; ln -s "$work/temp/b" "$work/links$n/t"; cp "$work/bin/claude" "$work/temp/in/claude"
+ln -s "$work/temp/claude" "$work/links$n/c/claude"; ln -s "$work/links$n/c/claude" "$work/links$n/d/claude"
+for v in "$work/temp/b:$PATH" "$work/temp/not-there:$PATH" "$work/links$n/t:$PATH" "$work/temp/in:$PATH"; do
+  PATH=$v check; e=${v%%:*}; refused "check: ${e/#"$work"/<work>} before the programs in use is refused, a script could write there" "^refused: PATH holds $e, where a script of the run could put its own python3 or claude: take it out"
+done
+PATH=$PATH:$work/temp/b:$work/temp/in check; passes "check: such a folder after the ones that hold python3 and claude passes (near miss)"
+PATH=$PATH:$work/links$n/d check; refused "check: a claude whose links lead through such a folder is refused" "^refused: PATH holds .*/d/claude, which leads into a folder a script of the run can write: take it out"
+mv "$work/bin/claude" "$work/claude-away"; PATH=$PATH:$work/temp/in check; mv "$work/claude-away" "$work/bin/claude"
+refused "check: such a folder that holds the claude in use is refused" "^refused: PATH holds $work/temp/in, where a script"
+project; python3 -I "$work/shipped/start_check.py" check "$P" "$P/$RUN" >"$work/out" 2>"$work/err"; rc=$?; out=$(cat "$work/out"); err=$(cat "$work/err")
+case $work/ in
+  /tmp/*|/private/tmp/*|"$(cd "$(getconf DARWIN_USER_TEMP_DIR 2>/dev/null || echo /tmp)" && pwd -P)"/*) refused "check: the shipped code refuses programs that lie in this machine's temp folder" "^refused: PATH holds $work/bin, where a script" ;;
+  *) echo "skip - the machine's own temp folder (the tests run elsewhere)" ;;
+esac
+folders=$(python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); sys.dont_write_bytecode = True
+import start_check; print("\n".join(start_check.writable_folders()))' "$work/shipped")
+grep -qxF -- "$(cd /tmp && pwd -P)" <<<"$folders" && ok "check: /tmp counts as a folder a script of the run can write" || bad "check: writable folders without /tmp [$folders]"
+
+project; git -C "$P" switch -q main; check; passes "check: the project folder on the target branch passes, the launch makes the run branch"
+project; git -C "$P" worktree add -q "$work/wt$n" main; check
+refused "check: the target branch checked out in another worktree is refused with the switch to make" "^refused: target branch checked out: main in $work/wt$n: git -C $work/wt$n switch --detach\$"
+rm -r "$work/wt$n"; check; passes "check: a stale worktree entry whose folder is gone does not count (near miss)"
+project; git -C "$P" worktree add -q --detach "$work/wt$n" main; check; passes "check: a worktree at the target's commit, detached, passes (near miss)"
+
+# ---------------------------------------------------------------- the root's protected files are the target's
+commit() { git -C "$P" add -A && git -C "$P" commit -q -m "$1" || { echo "commit failed" >&2; exit 2; }; }
+project; mkdir -p "$P/a/.claude/skills"; echo x > "$P/a/.claude/skills/s.md"; echo x > "$P/claude.md"; echo x > "$P/plain.md"; commit x; check
+refused "check: committed protected files that differ from the target are refused, named, no others" '^refused: protected files differ from main: a/\.claude/skills/s\.md, claude\.md: merge or change them so that both branches hold the same$'
+[ "$(refusals)" = 1 ] && ok "check: one line for them" || bad "check: more lines [$out]"
+project; git -C "$P" switch -q main; echo x > "$P/CLAUDE.md"; git -C "$P" add CLAUDE.md; git -C "$P" commit -qm t; git -C "$P" switch -q projectrun/2026-12-20-shop; check
+refused "check: a protected file only the target has is refused" '^refused: protected files differ from main: CLAUDE\.md:'
+git -C "$P" merge -q main 2>/dev/null; check; passes "check: the same protected files on both branches pass (near miss)"
+echo y > "$P/CLAUDE.md"; mkdir "$P/b"; echo '{}' > "$P/b/.mcp.json"; echo z > "$P/b/other.md"; check
+refused "check: uncommitted changes and untracked protected files are refused" '^refused: protected files not committed: CLAUDE\.md, b/\.mcp\.json: commit them on main'
+git -C "$P" checkout -q CLAUDE.md; echo b/ >> "$P/.git/info/exclude"; mkdir -p "$P/.claude/worktrees/w"; echo x > "$P/.claude/worktrees/w/CLAUDE.md"; check
+passes "check: ignored protected files and leftovers in .claude/worktrees do not count (near miss)"
+echo '{}' > "$P/.claude/settings.local.json"; check
+passes "check: an untracked .claude/settings.local.json passes, not ignored by git either (near miss)"
+mkdir -p "$P/c/.claude"; echo '{}' > "$P/c/.claude/settings.local.json"; check; refused "check: one in another folder is refused" '^refused: protected files not committed: c/\.claude/settings\.local\.json:'
+rm -r "$P/c"; git -C "$P" add -f .claude/settings.local.json; check; refused "check: a .claude/settings.local.json git tracks and the target has not is refused" '^refused: protected files not committed: \.claude/settings\.local\.json:'
+git -C "$P" commit -qm local; check; refused "check: the same once committed" '^refused: protected files differ from main: \.claude/settings\.local\.json:'
+git -C "$P" reset -q --hard HEAD~1
+git -C "$P" rm -q --cached CLAUDE.md; check; refused "check: a protected file taken out of the index is refused" '^refused: protected files not committed: CLAUDE\.md'
 
 # ---------------------------------------------------------------- cleanup (AC7)
 # rec <project>: the record path, keyed by the SHA-256 of the physical root path (independent of the script)

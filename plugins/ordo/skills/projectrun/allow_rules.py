@@ -28,19 +28,24 @@ root (two folders up):
   `git show`, `git grep`, `git rev-parse`, `git ls-files`, and the same forms behind `git -c core.pager=cat` (the only `-c` the
   guard passes); the guard holds their options to its closed lists.
 - Bash rules for the run's helpers in <S> (audit.py with one rule per subcommand the run uses: verify, copy, view,
-  blocks, session; run_files.py, the run's way to write a root file), the git commands the run needs, `claude plugin eval`, and each --command.
+  blocks, session; run_files.py, the run's way to write a root file; sandbox.py verify and appeared, on this root only;
+  land.py task, prepare, finish and run, on this run folder only), the git commands the run needs, `claude plugin eval`, and each --command.
 - Agent, Skill, ToolSearch, PushNotification.
+Of `git worktree` only `list` has a rule: in the run's sandbox a worktree made with `add` takes no commit, so helpers
+work in the worktrees Claude Code makes for them (the rules for scripts under <R>/.claude/worktrees/* are for those).
+`git switch` has one rule for all its forms; the guard holds the run to its own branches, --ignore-other-worktrees on an
+item or task branch and --detach on one of them or on the target. Work reaches the target branch through land.py only.
 No deny rules (spec AC7, AC48): a settings deny rule refuses an edit without firing any hook, so the attempt would
 leave no audit line (probe 2026-12-20). The guard hook denies those edits in the run instead (guard_run.py,
 run-protected: the settings files, add-ons, project skills, agents and hooks, .mcp.json, anything under a .git and
 every CLAUDE.md, at any depth), so each attempt is an audit `denied` outcome and counts as a block. Records an earlier
 version wrote may still list deny rules; remove and start_check.py cleanup take them out.
 The guard's path check covers the file-editing tools only, not what a Bash command writes. Neither the rules nor the guard is a security
-boundary (Claude Code's docs; the guard catches typed mistakes, a script the run edits or runs can do anything, and
-the audit log that hooks/audit_hook.py writes is where that is detected): `Bash(git log:*)` admits every option of git log. So the guard hook (hooks/guard_bash.py,
-run mode, its header has the lists) denies, whatever a rule allows: push, tag, rebase, commit --amend, merges or
-switches outside the run's branches; every git subcommand and option the run does not need (--output, -c, --git-dir,
-commit -F, ...) and git outside the project; a worktree anywhere but right under <R>/.claude/worktrees; a run helper
+boundary (Claude Code's docs; the guard catches typed mistakes; a script the run edits or runs can do whatever the run's sandbox
+lets it, sandbox.py; the audit log that hooks/audit_hook.py writes records the call, not what the script did): `Bash(git log:*)` admits every option of git log. So the guard hook (hooks/guard_bash.py,
+run mode, its header has the lists) denies, whatever a rule allows: push, tag, rebase, commit --amend, a merge or
+commit on the target branch, merges and switches outside the run's branches, `git worktree add` and `remove`; every git subcommand and option the run does not need (--output, -c, --git-dir,
+commit -F, ...) and git outside the project; a run helper
 called on another folder than the run's, on a file outside the project or on another session's transcript; `claude
 plugin eval` without `--no-publish` or with options and output paths off its list; an Edit, Write or NotebookEdit of a
 protected path; and any output redirection to a file outside the project (temp folders apart) or to a .git folder, a settings file, .claude/ordo or a CLAUDE.md.
@@ -57,7 +62,7 @@ another shape goes into a project script, and the script is named here):
   (MODULES below; the guard holds the run to the same list, since the rule itself admits any words): pytest's
   --basetemp, --junitxml, -o, -c, -p and --rootdir, which write or empty a folder anywhere or load code, are not on it.
 A project script gets three rules: as typed, with its absolute path under <R> (a dev runs it so), and with
-`<R>/.claude/worktrees/*/<script>` for the item worktrees, written as two rules without `:*`: `Bash(<R>/.claude/worktrees/*/<script>)`
+`<R>/.claude/worktrees/*/<script>` for the helpers' worktrees, written as two rules without `:*`: `Bash(<R>/.claude/worktrees/*/<script>)`
 (the bare call) and `Bash(<R>/.claude/worktrees/*/<script> *)` (a call with arguments). A `*` in the middle of a rule
 together with a trailing `:*` is matched as a literal prefix and never fires (probe 2026-12-21), so no rule written
 here mixes the two; the other forms have no mid `*` and stay `:*`.
@@ -72,22 +77,28 @@ launch only, and a relative path is read from the directory the command runs in 
 launch summary says so. The root and the plugin paths must be plain (letters, digits and `._/@+~-`), so every rule
 matches its text exactly.
 
-add writes the cleanup record start_check.py cleanup reads (format and path: start_check.py) FIRST, listing only the
-rules not already in permissions.allow, then adds them at the end of that list in
+add first makes .claude/skills when it is missing (on Linux the sandbox cannot protect a missing path) and writes the run's
+sandbox settings file (sandbox.py; outside the project). Then it writes the cleanup record start_check.py cleanup reads (format and path: start_check.py), listing only the
+rules not already in permissions.allow, and only after that adds them at the end of that list in
 <project-root>/.claude/settings.local.json (the file, `permissions` and `allow` are made when missing); every other key
 and entry (the user's other `env` keys too) stays, written whole (temp file, then rename; 2-space JSON, as start_check.py cleanup writes it). The marker is recorded in the same
-record (`"env": {"ORDO_PROJECTRUN": "<value>"}`). It prints `added: <rule>` for each allow rule added, `added env:
+record (`"env": {"ORDO_PROJECTRUN": "<value>"}`). It prints `sandbox: <path>` (the launch passes
+that path as `claude --settings <path>`), `added: <rule>` for each allow rule added, `added env:
 ORDO_PROJECTRUN=<value>`, and one `allow_rules:` line. A run that dies after the record is written leaves
 rules that `start_check.py cleanup` (Start step 1) or remove takes out.
-Exit 1, nothing changed (no record left, settings untouched): an `ORDO_PROJECTRUN` entry already in `env` (any value:
+Exit 2, `refused:` lines on stdout, nothing written: what sandbox.py refuses, and a target branch
+that is checked out in the project root (the launch switches it to the run branch first) or in another worktree, is not
+there or cannot be told.
+Exit 1, nothing changed (no record and no sandbox settings file left, settings untouched): an `ORDO_PROJECTRUN` entry already in `env` (any value:
 a stray one, or another run's; remove it), an `env` that is not an object, an existing record (a crashed run's rules not cleaned up:
 run cleanup first), no usable HOME, a settings file or `.claude` folder that is a symlink or not a regular file or
 folder, settings that cannot be read or parsed or whose permissions, allow or deny has the wrong type, or a failed write.
-remove runs start_check.py cleanup <project-root>: only the recorded rules leave, and the marker when its value is
+remove runs start_check.py cleanup <project-root>: the sandbox settings file goes, only the recorded rules leave, and the marker when its value is
 the recorded one (a changed value stays); an `env` object left empty is dropped; the record is deleted.
 
 Exit codes: 0 done; 1 failed, nothing changed; 2 refused or usage (a bad path, run folder or --command; nothing
-written). Standard library plus start_check.py (same folder); no network, no spawned processes.
+written). Standard library plus start_check.py and sandbox.py (same folder; add runs the `git` and `getconf` calls of the
+latter); no network.
 """
 import json
 import os
@@ -106,7 +117,7 @@ COMMAND = re.compile(r"%s(?: %s)*" % (WORD, WORD), re.ASCII)
 FOLDER = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9][a-z0-9-]*", re.ASCII)
 SCRIPT = re.compile(r"[A-Za-z0-9._/-]+", re.ASCII)
 FLAGS = {"bash": ("-e", "-u", "-x"), "sh": ("-e", "-u", "-x"), "python3": ("-I", "-u")}  # no argument, run no code
-# python3 -m <module>: the options that may follow, as hooks/guard_bash.py RUN_TEST holds them for the run (keep the two
+# python3 -m <module>: the options that may follow, as hooks/guard_run.py RUN_TEST holds them for the run (keep the two
 # in step): (no value, one value as the next word or after `=`, pattern of stuck forms). Not here on purpose: pytest's
 # --basetemp (it empties that folder), --junitxml, --log-file, -o, -c, -p, --rootdir, --confcutdir.
 MODULES = {
@@ -117,8 +128,8 @@ MODULES = {
 }
 HELPERS = ("decision_log.py", "run_files.py", "run_index.py", "secret_scan.py", "transcript_archive.py")
 AUDIT = ("verify", "copy", "view", "blocks", "session")  # audit.py: one rule per subcommand the run uses (path is the launch's)
-GIT = ("git add:*", "git commit:*", "git merge --no-ff:*", "git merge --abort", "git worktree add:*",
-       "git worktree remove:*", "git switch:*", "git checkout:*", "git status:*", "git diff:*", "git log:*",
+GIT = ("git add:*", "git commit:*", "git merge --no-ff:*", "git merge --abort", "git worktree list", "git switch:*",
+       "git checkout:*", "git status:*", "git diff:*", "git log:*",
        "git branch --show-current", "git branch", "git branch --list:*", "git show:*", "git grep:*",
        "git rev-parse:*", "git ls-files:*")  # the last seven: the read-only forms (spec AC49), the guard holds their options to its list
 # the same read-only forms behind the one global option `-c core.pager=cat` (a dev or reviewer sets it so git never pages);
@@ -126,6 +137,7 @@ GIT = ("git add:*", "git commit:*", "git merge --no-ff:*", "git merge --abort", 
 PAGER = tuple("git -c core.pager=cat " + f for f in (
     "status:*", "diff:*", "log:*", "show:*", "grep:*", "rev-parse:*", "ls-files:*", "branch --show-current", "branch",
     "branch --list:*"))
+LAND = ("task", "prepare", "finish", "run")  # land.py: one rule per subcommand, each on this run folder only
 TOOLS = ("Agent", "Skill", "ToolSearch", "PushNotification")
 
 
@@ -179,7 +191,7 @@ def module_args_ok(words, flags, valued, stuck):
 
 def path_forms(cmd, root):
     """The Bash rules of one --command: as typed, then, for a project script, the same command with the script as an
-    absolute path under the root (both `:*`) and as a path in any item worktree (two rules, bare and ` *`, never a mid
+    absolute path under the root (both `:*`) and as a path in any helper's worktree (two rules, bare and ` *`, never a mid
     `*` with `:*`: Claude Code reads that as a literal prefix). A Bash rule is a prefix match of the command text, so
     `Bash(./scripts/test.sh:*)` does not cover a dev who runs <worktree>/scripts/test.sh. Commands that run no script
     (python3 -m) have one form."""
@@ -254,6 +266,8 @@ def rules(root, run, commands):
         out.append("Read(/%s/.claude/ordo/addons/**)" % home.rstrip("/"))
     out += ["Bash(python3 -I %s/%s:*)" % (HERE, h) for h in HELPERS]
     out += ["Bash(python3 -I %s/audit.py %s:*)" % (HERE, s) for s in AUDIT]
+    out += ["Bash(python3 -I %s/sandbox.py %s %s)" % (HERE, s, r) for s in ("verify", "appeared")]
+    out += ["Bash(python3 -I %s/land.py %s %s:*)" % (HERE, s, os.path.join(r, "docs", "projectruns", name)) for s in LAND]
     out += ["Bash(env -u ORDO_USAGE_NOW python3 -I %s/usage_capture.py read)" % HERE,
             "Bash(python3 -I %s/allow_rules.py remove %s)" % (HERE, r)]
     out += ["Bash(%s)" % g for g in GIT + PAGER]
@@ -278,10 +292,26 @@ def write_record(path, new, marker):
         raise
 
 
-def add(root, all_rules, marker):
+def add(root, run, all_rules, marker):
+    import sandbox  # imports this file
+
     def failed(why):
         print("allow_rules: %s; nothing changed" % why, file=sys.stderr)
         return 1
+
+    made = []  # the folders made here
+
+    def undo(record=False):
+        """Take back what was written before a failure."""
+        for take, path in [(os.unlink, rec)] * record + [(os.rmdir, f) for f in reversed(made)]:
+            try:
+                take(path)
+            except OSError:
+                pass
+        try:
+            sandbox.drop(root)
+        except OSError:
+            pass
 
     if not os.path.isabs(os.environ.get("HOME", "")):
         return failed("no usable HOME (empty or relative)")
@@ -311,22 +341,41 @@ def add(root, all_rules, marker):
     if start_check.MARKER in env:
         return failed("%s already holds an env.%s entry (a stray one or another run's): remove that entry first"
                       % (settings, start_check.MARKER))
+    problems = start_check.launch_problems(root, run)
+    if problems:
+        return sandbox.refuse(problems)
     new = [r for r in all_rules if r not in allow]
+    try:
+        for f in (folder, os.path.join(folder, "skills")):
+            if not os.path.isdir(f):
+                os.mkdir(f)
+                made.append(f)
+        box, problems = sandbox.make(root, run)
+    except OSError as e:
+        undo()
+        return failed("cannot write the sandbox settings or .claude/skills (%s)" % (e.strerror or e))
+    if problems:
+        undo()
+        return sandbox.refuse(problems)
     try:
         write_record(rec, new, marker)
     except OSError as e:
+        undo()
         return failed("cannot write the record %s (%s)" % (rec, type(e).__name__))
     try:
-        os.makedirs(folder, exist_ok=True)
+        sandbox.draft(root, run, box)
         data.setdefault("permissions", {})["allow"] = allow + new
         data["env"] = dict(env, **{start_check.MARKER: marker})
         start_check.write_settings(settings, data, newline, mode)
     except OSError as e:
-        try:
-            os.unlink(rec)
-        except OSError:
-            pass
+        undo(record=True)
         return failed("cannot write %s (%s)" % (settings, type(e).__name__))
+    try:
+        sandbox.keep(root)
+    except OSError as e:
+        start_check.cleanup(root)
+        return failed("cannot write the launch record (%s)" % type(e).__name__)
+    print("sandbox: %s" % sandbox.settings_path(root))
     for r in new:
         print("added: %s" % r)
     print("added env: %s=%s" % (start_check.MARKER, marker))
@@ -350,7 +399,7 @@ def main(argv):
             print("\n".join(["allow: " + r for r in found] + ["env: %s=%s" % (start_check.MARKER, marker)]
                             + existing(root)))
             return 0
-        return add(root, found, marker)
+        return add(root, os.path.abspath(argv[3]), found, marker)
     print("allow_rules: usage: allow_rules.py list|add <project-root> <run-folder> [--command <cmd>] ..."
           " | remove <project-root>", file=sys.stderr)
     return 2

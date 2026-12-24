@@ -9,18 +9,21 @@ whatever the switch says, and so are, by argv as in guard_bash.py (sudo, env, `g
   run-push        any `git push`
   run-tag         any `git tag`
   run-amend       `git commit --amend`, or any prefix of it from `--am` (git takes unique prefixes), before `--`
-  run-merge       `git merge` while the current branch is not the target branch or a run branch
-  run-branch      `git switch`, `checkout` and `worktree add` unless every option is on a short allowlist and each
-                  branch is one the run may use: -q/--quiet, -m/--merge (switch, checkout), -d/--detach (worktree
-                  add), and a new branch only as the separate words `switch -c|--create <run branch>`, `checkout -b
-                  <run branch>`, `worktree add -b <run branch>`; any other option (stuck, clustered or abbreviated
-                  forms such as -Cmain, -qB, --force-cr included) is refused. A switch goes to the target branch or
-                  a run branch; `worktree add` without -b or --detach needs one of those as its commit-ish. A path
-                  checkout (`<tree-ish> -- <path>...`) is not a switch; `<x> --` with no path is.
+  run-target      what would put the target branch on a checkout or move it by a typed command (land.py alone lands, item
+                  38): `git switch` or `checkout` to it, or making it; `git merge` or `git commit` while it is the current
+                  branch (with no known target: a commit on any branch but the run's). Named in any letter case
+  run-merge       `git merge` while the current branch is not a run branch; `git merge --abort` passes anywhere
+  run-branch      `git switch` and `checkout` unless every option is on a short allowlist and each branch is one the run
+                  may use: -q/--quiet, -m/--merge; a new branch only as the separate words `switch -c|--create <run
+                  branch> [<base>]` or `checkout -b <run branch> [<base>]`; `switch --detach [<branch>]`; `switch
+                  --ignore-other-worktrees <item or task branch>`. <base> and <branch> are the target or a run branch,
+                  by its plain name; any other option (stuck, clustered, short or abbreviated forms such as -Cmain, -qB,
+                  -d, --force-cr included) is refused. A path checkout (`<tree-ish> -- <path>...`) is not a switch;
+                  `<x> --` with no path is.
   run-wrapped     a `git` word behind xargs or parallel, which take git's subcommand from stdin
-  run-option      a command off the run's closed lists (the tables RUN_GIT, RUN_WORKTREE, RUN_EVAL, RUN_TEST below;
+  run-option      a command off the run's closed lists (the tables RUN_GIT, RUN_WORKTREE_LIST, RUN_EVAL, RUN_TEST below;
                   an option is matched as a whole word, so an abbreviated, stuck or clustered form is refused):
-                  - git: a subcommand other than add, commit, merge, worktree add|remove|list, switch, checkout,
+                  - git: a subcommand other than add, commit, merge, worktree list, switch, checkout,
                     status, diff, log, ls-files and the read-only branch, show, grep, rev-parse (spec AC49; so
                     config, stash, reset, an alias); an option of one of these that is
                     not listed (so --output, --ext-diff, --textconv, --no-index, commit -F/-t/-C/-e/-S, add -f/-p,
@@ -32,10 +35,18 @@ whatever the switch says, and so are, by argv as in guard_bash.py (sudo, env, `g
                     word before git (GIT_DIR, GIT_CONFIG_*, EDITOR, HOME);
                   - a run helper (python3 -I <plugin>/skills/projectrun/<x>.py) in another form than decision_log.py
                     append|add-commit, run_index.py set|read, secret_scan.py scan|redact, transcript_archive.py
-                    archive|verify, usage_capture.py read, allow_rules.py remove <root>, start_check.py cleanup <root> and check <root> <run folder> (a session under a stale marker clears it), run_files.py park <run
+                    archive|verify, usage_capture.py read, sandbox.py verify|appeared <root>, land.py task <run
+                    folder> <item> <task>|prepare <run folder> <item> --target <target>|finish <run folder> <item>
+                    <item hash> <target hash> --target <target>|run <run folder> --target <target> (full hashes, the
+                    target as the plan names it), start_check.py cleanup <root> and check <root> <run folder> (a session under a stale marker clears it), run_files.py park <run
                     folder> <item> D-<n>|write <run folder> report.md or evals/<item>-<k>.comparison.md|roadmap-final
                     <run folder>, audit.py verify|view|session <run folder>, copy <run folder> <item>, blocks <run folder> [--agent <id>=<item>]... [--limit <n>], or
                     behind other words, or fed a here-document whose delimiter is not quoted (<<'X', <<"X" or a backslash before X);
+                  - another copy of land.py, sandbox.py or allow_rules.py, called with one of its subcommands;
+                  - the two commands that run outside the sandbox, unless alone in their call: `python3 -I
+                    <plugin>/skills/projectrun/allow_rules.py remove <root>` in exactly this text, and `claude plugin
+                    eval ...` starting with these words (chained, piped, redirected, with a substitution, behind other
+                    words or an environment prefix, or with a full path to the program: refused);
                   - `claude plugin eval` without --no-publish (it publishes its report to claude.ai by default) or
                     with an option that is not listed (so --mocks, --allow-real-servers, --keep-temp,
                     --publish-report, a `claude` option before `plugin`), or `eval init`;
@@ -44,8 +55,7 @@ whatever the switch says, and so are, by argv as in guard_bash.py (sudo, env, `g
   run-path        a path the run may not use:
                   - git anywhere but in the project's own repository (the cwd after `cd` and -C, physical path;
                     unknown counts as outside; so does a folder with a `.git` of its own, other than the root and
-                    the run's worktrees, or one laid out as a repository); a `worktree add|remove` path that is no
-                    folder right under <root>/.claude/worktrees; a revision or path word of git that starts with /
+                    the run's worktrees, or one laid out as a repository); a revision or path word of git that starts with /
                     or ~ or holds a `..` part and leaves the project, or holds a `$`, a backtick or a brace expansion;
                   - `>|`, `>&file` and `>(command)` after any command; a redirection (`>`, `>>`, `2>`, `&>`, `<>`,
                     and `<`: a file read into the decision log) of any command, a file given to secret_scan.py or
@@ -58,7 +68,12 @@ whatever the switch says, and so are, by argv as in guard_bash.py (sudo, env, `g
                   - a run folder given to a helper that is not the run's own; a file given to transcript_archive.py
                     archive other than the payload's transcript_path and the files under its <name>/subagents/.
   run-unparsed    a command, or a quoted string or substitution in one, that cannot be tokenised or is nested deeper
-                  than 3 levels and holds `git`, `>`, `claude`, `python`, a backtick or `$(`
+                  than 3 levels and holds `git`, `>`, `claude`, `python`, a backtick or `$(`; or a command that
+                  the shell may read in another way than the guard (read_command below): a carriage return outside
+                  quotes, a NUL, $'...', a comment, `case` or a quoted text of several words in a "$(...)";
+                  and in several lines with a `<<`, a `<<X` in quotes or a comment that a later line X closes, a
+                  here-document that no line closes, a bare delimiter over a body with a substitution. A quoted word
+                  that no shell is given and that the guard cannot read is text unless it holds one of those words
   run-error       any error in the guard's checks (in a run the guard fails closed; outside a run it fails open)
   run-protected   an Edit, Write or NotebookEdit call (not a Bash command) whose path, as typed or resolved with
                   symlinks followed, is protected (spec AC48, protected() below): a `.claude/settings*.json`, anything
@@ -66,10 +81,11 @@ whatever the switch says, and so are, by argv as in guard_bash.py (sudo, env, `g
                   each at any depth, and every CLAUDE.md (names in any case); a call with no path or a relative one is
                   refused too. A settings deny rule would refuse these with no hook, so no audit line (probe
                   2026-12-20); the guard's denial is an audit `denied` outcome and a block.
-The run branch is projectrun/<run folder name>; run branches are it and projectrun/<run folder name>-<anything>. The
+The run branch is projectrun/<run folder name>; run branches are it and the item and task branches
+projectrun/<run folder name>-<item>[-<task>] (lower case, digits, hyphens). The
 target branch is the `Target branch:` line (start_check.py's form) of the plan the run index's `Project plan:` line
-names, relative to the project root three folders above the run folder; unreadable: no target branch, so merges and
-switches are allowed on run branches only. The current branch is read from .git/HEAD (a worktree's `.git` file
+names, relative to the project root three folders above the run folder; unreadable: no target branch, so merges,
+commits and switches are allowed on run branches only (a commit on a detached checkout too). The current branch is read from .git/HEAD (a worktree's `.git` file
 followed) of the payload cwd, changed by each `cd <dir>` segment before the command and by `git -C`; unknown or
 detached counts as no branch.
 In a run every word of a command is read, not only the first. A word `git` (or `rm`) anywhere starts a command that
@@ -81,9 +97,10 @@ and are read only where they hold `$(` or a backtick, which the shell runs insid
 The project root is the physical path three folders above the run folder; a marker that is no run folder leaves no
 root, so every git command and every path is refused.
 Threat model: the run mode catches typed mistakes; it is not a security boundary and does not stop a determined
-agent (that needs an OS sandbox). A script the run edits or runs can do anything the user can; the run's audit log
+agent. What a script may do is held by Claude Code's sandbox (skills/projectrun/sandbox.py); the run's audit log
 (hooks/audit_hook.py: every tool call, hash-chained, outside the project) is the detection layer. Not inspected in a
-run: scripts on disk, code an interpreter runs, shell variables and aliases (`g=git; $g push`, `export GIT_DIR=...` or `builtin cd` in an earlier command), a word
+run: scripts on disk, code an interpreter runs, shell variables and aliases (`g=git; $g push`, `export GIT_DIR=...` or
+`builtin cd` in an earlier command), a command name built from an expansion (`${x:-}git`, `g${x}it`, `"$()"git`), a word
 before git that changes its folder or environment (`env -C`, `sudo -D`), the git configuration and hooks already
 there, other programs (`tee`, `cp`), and what a listed command's code does (a `--command` script, an eval's scaffold).
 Outside a run (no marker) nothing here applies.
@@ -94,6 +111,7 @@ import fnmatch
 import os
 import re
 import stat
+import unicodedata
 
 from guard_bash import (ENV_ASSIGN, GIT_ARG_OPTS, HEREDOC, MAX_DEPTH, MAX_SWITCH_FILE, SEP, check, check_segment,
                         split_heredocs, strip_prefixes, tokenize)
@@ -103,6 +121,7 @@ TARGET_LINE = re.compile(r"[-*]?\s*Target branch:\s*`?([^`\s]+?)`?\.?\s*")  # as
 RUN_HELPERS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "skills", "projectrun")
 RUN_STUCK_OPT = re.compile(r"^-(?:-[\w-]+=|\w)")
 RUN_STDIN_ARGS = {"xargs", "parallel"}  # they add words read from stdin to the command they run
+RUN_SHELLS = ("bash", "sh", "zsh", "dash", "ksh")
 RUN_RAW = re.compile(r"\bgit\b|>|\bclaude\b|python|`|\$\(")  # what an unparsed command must not hold in a run
 REDIR, RIN = "\x00", "\x01"  # stand for an unquoted `>` and `<` in the words of a run command
 RUN_REDIR = re.compile("([%s%s]+)" % (REDIR, RIN))
@@ -111,7 +130,12 @@ RUN_GIT_GLOBAL = {"--no-pager", "-P", "--no-optional-locks"}  # and -C <dir insi
 RUN_PAGER = ["-c", "core.pager=cat"]  # the one `-c` the run may put before a read-only git subcommand (RUN_READ_ONLY)
 RUN_READ_ONLY = {"status", "diff", "log", "ls-files", "branch", "show", "grep", "rev-parse"}
 RUN_ITEM = re.compile(r"[a-z0-9][a-z0-9-]{0,63}", re.ASCII)  # an item name, as run_index.py takes it
+RUN_NAMES = re.compile(r"[a-z0-9][a-z0-9-]*", re.ASCII)  # what follows the run branch: <item>[-<task>]
 RUN_AGENT = re.compile(r"[A-Za-z0-9_-]{1,128}=[a-z0-9][a-z0-9-]{0,63}", re.ASCII)  # audit.py blocks --agent <id>=<item>
+RUN_HASH = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}", re.ASCII)  # a full commit hash, as land.py takes it
+# the helpers that move the target branch or the run's own limits, with their subcommands: no other copy of them runs
+RUN_ONE_COPY = {"land.py": ("task", "prepare", "finish", "run"), "allow_rules.py": ("list", "add", "remove"),
+                "sandbox.py": ("write", "list", "verify", "appeared", "remove")}
 
 
 RUN_EDIT_TOOLS = {"Edit": "file_path", "Write": "file_path", "NotebookEdit": "notebook_path"}
@@ -181,7 +205,7 @@ RUN_GIT = {
                     RUN_DIFF_OPTVAL + "--pretty --format --decorate --branches --tags --remotes --min-parents "
                     "--max-parents",
                     RUN_DIFF_STUCK + r"|-[0-9]+|-n[0-9]+"),
-    "switch": None, "checkout": None, "worktree": None,  # switch_ok and git_options hold their lists
+    "switch": None, "checkout": None, "worktree": None,  # switch_family and git_options hold their lists
     # read-only forms (spec AC49); none of them takes a value that names a file or a program
     "branch": opt_spec("--show-current --list -a --all -r --remotes -v -vv --verbose --no-color"),
     "show": opt_spec(RUN_DIFF + "--oneline --abbrev-commit --no-abbrev-commit --no-notes --pretty", RUN_DIFF_VALUED,
@@ -197,7 +221,7 @@ RUN_GIT = {
     "rev-parse": opt_spec("--show-toplevel --verify -q --quiet --symbolic-full-name --is-inside-work-tree "
                           "--show-prefix --show-cdup --is-bare-repository --abbrev-ref --short", "", "--abbrev-ref --short"),
 }
-RUN_WORKTREE = {"remove": opt_spec("-f --force"), "list": opt_spec("--porcelain -v --verbose -z")}
+RUN_WORKTREE_LIST = opt_spec("--porcelain -v --verbose -z")
 # `claude plugin eval`: anything else is refused (--mocks, --allow-real-servers, --keep-temp, --publish-report)
 RUN_EVAL = opt_spec("--no-publish --trust-plugin --scaffold --no-scaffold --verbose --json --allow-tools "
                     "--disallow-tools",  # --json [path]; the two tool options take the words after them
@@ -250,8 +274,19 @@ class Run:
                 self._target = m.group(1) if m else None
         return self._target
 
+    def is_target(self, name):
+        """True for the target branch, in any letter case or Unicode form: `git switch Main` checks out main where the
+        file system ignores case."""
+        a, b = (unicodedata.normalize("NFC", n or "").casefold() for n in (name, self.target()))
+        return bool(b) and a == b
+
     def is_run_branch(self, name):
-        return bool(self.branch) and (name == self.branch or name.startswith(self.branch + "-"))
+        """True for the run branch and for an item or task branch, <run branch>-<item>[-<task>]."""
+        return bool(self.branch and name) and (name == self.branch or self.is_item_branch(name))
+
+    def is_item_branch(self, name):
+        start = (self.branch or "") + "-"
+        return bool(self.branch) and name.startswith(start) and bool(RUN_NAMES.fullmatch(name[len(start):]))
 
     def allowed(self, name):
         return name is not None and (self.is_run_branch(name) or name == self.target())
@@ -286,7 +321,8 @@ class Run:
                    for tmp in ("/tmp", os.environ.get("TMPDIR", "")))
 
     def is_worktree(self, real):
-        """True when the physical path is a folder right under <root>/.claude/worktrees, where run.md puts them."""
+        """True when the physical path is a folder right under <root>/.claude/worktrees, where Claude Code puts the
+        helpers' worktrees."""
         return bool(real and self.root) and os.path.dirname(real) == os.path.join(self.root, ".claude", "worktrees")
 
 
@@ -321,43 +357,40 @@ def amends(rest):
     return any(len(a) >= 4 and "--amend".startswith(a) for a in opts)
 
 
-def switch_ok(sub, rest, run):
-    """True when git switch, checkout or worktree add (rest: the words after `add`) switches to or creates only
-    branches the run may use. Fails closed: an option outside the short allowlist (any stuck, clustered or
-    abbreviated form included) is refused."""
+def switch_family(sub, rest, run):
+    """run-target when git switch or checkout puts the target branch on the checkout, run-branch when it goes to or
+    creates another branch the run may not use, else None. Fails closed: an option outside the short allowlist (any
+    stuck, clustered or abbreviated form included) is refused."""
     quiet = ("-q", "--quiet")
     if sub == "checkout" and "--" in rest:
         k = rest.index("--")
         if k + 1 < len(rest):  # a path checkout: at most one tree-ish and quiet options before --
             before = rest[:k]
-            return all(a in quiet or not a.startswith("-") for a in before) and \
-                sum(not a.startswith("-") for a in before) <= 1
+            return None if all(a in quiet or not a.startswith("-") for a in before) and \
+                sum(not a.startswith("-") for a in before) <= 1 else "run-branch"
         rest = rest[:k]  # `<x> --` with no path after it is a switch to <x>
-    create = {"switch": ("-c", "--create"), "checkout": ("-b",), "worktree": ("-b",)}[sub]
-    other = quiet + (("-d", "--detach") if sub == "worktree" else ("-m", "--merge"))
-    new, pos, detach, i = None, [], False, 0
+    create = ("-c", "--create") if sub == "switch" else ("-b",)
+    alone = ("--detach", "--ignore-other-worktrees") if sub == "switch" else ()  # one of them, and no new branch
+    new, pos, mode, i = None, [], None, 0
     while i < len(rest):
         a = rest[i]
         if a in create and new is None and i + 1 < len(rest):
             new = rest[i + 1]
-            i += 2
-            continue
-        if a in other:
-            detach = detach or a in ("-d", "--detach")
-        elif a.startswith("-"):
-            return False
-        else:
+            i += 1
+        elif a in alone and mode is None:
+            mode = a
+        elif not a.startswith("-"):
             pos.append(a)
+        elif a not in quiet + ("-m", "--merge"):
+            return "run-branch"
         i += 1
-    if new is not None and not run.is_run_branch(new):
-        return False
-    if sub == "worktree":  # <path> [<commit-ish>]; with neither -b nor --detach git checks out or makes a branch
-        if not 1 <= len(pos) <= 2:
-            return False
-        return new is not None or detach or (len(pos) == 2 and run.allowed(pos[1]))
-    if new is not None:
-        return len(pos) <= 1  # the start point
-    return not pos or (len(pos) == 1 and run.allowed(pos[0]))
+    if mode != "--detach" and run.is_target(new if new is not None else pos[0] if len(pos) == 1 else None):
+        return "run-target"
+    if len(pos) > 1 or not all(run.allowed(p) for p in pos) or (mode and new is not None):
+        return "run-branch"  # one branch at most: the one to go to, or the base of the new one
+    if mode == "--ignore-other-worktrees":  # takes over the branch a helper left checked out, never another one
+        return None if pos and run.is_item_branch(pos[0]) else "run-branch"
+    return None if new is None or run.is_run_branch(new) else "run-branch"
 
 
 def parse_opts(words, spec):
@@ -386,18 +419,9 @@ def git_options(sub, rest, cwd, run):
     """run-option or run-path when the words after an allowed git subcommand hold an option off its closed list or a
     path the run may not use, else None."""
     if sub in ("switch", "checkout"):
-        return None  # switch_ok read every option
-    if sub == "worktree":
-        kind, rest = (rest[0], rest[1:]) if rest else (None, [])
-        if kind == "add":  # switch_ok read every option: the first word that is no option or -b's value is the path
-            path = next((a for i, a in enumerate(rest) if not a.startswith("-") and rest[i - 1:i] != ["-b"]), None)
-            return None if run.is_worktree(run.resolve(path, cwd)) else "run-path"
-        if kind not in RUN_WORKTREE:
-            return "run-option"
-        ok, pos = parse_opts(rest, RUN_WORKTREE[kind])
-        if not ok or len(pos) != (1 if kind == "remove" else 0):
-            return "run-option"
-        return None if kind == "list" or run.is_worktree(run.resolve(pos[0], cwd)) else "run-path"
+        return None  # switch_family read every option
+    if sub == "worktree":  # list only: Claude Code makes and removes the helpers' worktrees, in the sandbox git cannot
+        return None if rest[:1] == ["list"] and parse_opts(rest[1:], RUN_WORKTREE_LIST) == (True, []) else "run-option"
     ok, pos = parse_opts(rest, RUN_GIT[sub])
     if not ok or (sub in ("log", "show") and any(a.startswith(("--pretty", "--format")) and "%G" in a for a in rest)):
         return "run-option"  # %G: the signature placeholders run gpg
@@ -444,11 +468,16 @@ def run_git(args, cwd, run, env=False):
         return "run-tag"
     if sub == "commit" and amends(rest):
         return "run-amend"
-    if sub == "merge" and not run.allowed(current_branch(cwd)):
-        return "run-merge"
-    if sub in ("switch", "checkout") or (sub == "worktree" and rest[:1] == ["add"]):
-        if not switch_ok(sub, rest[1:] if sub == "worktree" else rest, run):
-            return "run-branch"
+    if sub in ("merge", "commit") and rest != ["--abort"]:  # `git merge --abort` only takes back a merge begun
+        branch = current_branch(cwd)
+        run_branch = run.is_run_branch(branch)
+        if run.is_target(branch) or (sub == "commit" and branch and not run_branch and not run.target()):
+            return "run-target"  # land.py lands; with no known target every branch but the run's may be it
+        if sub == "merge" and not run_branch:
+            return "run-merge"
+    family = switch_family(sub, rest, run) if sub in ("switch", "checkout") else None
+    if family:
+        return family
     bad = bad or (pager and sub not in RUN_READ_ONLY)
     if bad or (sub is not None and sub not in RUN_GIT):
         return "run-option"  # an option before the subcommand, or a subcommand, that the run does not need
@@ -507,8 +536,19 @@ def helper_args(script, args, cwd, run):
     if script == "usage_capture.py":
         return None if args == ["read"] or (len(args) == 3 and args[:2] == ["read", "--max-age-minutes"]) \
             else "run-option"
-    if script == "allow_rules.py":  # remove only narrows the run; add and list are the launch's
-        return None if len(args) == 2 and sub == "remove" and run.resolve(args[1], cwd) == run.root else "run-option"
+    if script == "sandbox.py":  # reads only; write, list and remove are the launch's and the clean-up's
+        return None if len(args) == 2 and sub in ("verify", "appeared") and run.resolve(args[1], cwd) == run.root \
+            else "run-option"
+    if script == "land.py" and sub in RUN_ONE_COPY[script]:
+        if len(args) < 2 or not is_run_folder(args[1]):
+            return "run-path"
+        rest, to = args[2:], ["--target", run.target()]  # an unknown target (None) equals no word
+        ok = {"task": len(rest) == 2 and RUN_ITEM.fullmatch(rest[0]) and RUN_ITEM.fullmatch(rest[1]),
+              "prepare": len(rest) == 3 and RUN_ITEM.fullmatch(rest[0]) and rest[1:] == to,
+              "finish": len(rest) == 5 and RUN_ITEM.fullmatch(rest[0]) and rest[3:] == to
+              and all(RUN_HASH.fullmatch(h) for h in rest[1:3]),
+              "run": rest == to}[sub]
+        return None if ok else "run-option"
     if script == "start_check.py":  # a session opened under a stale marker must clear it: cleanup, check; genesis is the launch's
         if sub == "cleanup":
             return None if len(args) == 2 and run.resolve(args[1], cwd) == run.root else "run-option"
@@ -565,7 +605,8 @@ def helper_args(script, args, cwd, run):
                 return "run-path"
             i += 1
         return None
-    return "run-option"  # init, start_check.py genesis, allow_rules.py add: the launch's, not the run's
+    return "run-option"  # init, start_check.py genesis, allow_rules.py add: the launch's, not the run's; allow_rules.py
+    # remove in any form but the one run_check passes
 
 
 def run_eval(args, cwd, run):
@@ -605,17 +646,37 @@ def run_eval(args, cwd, run):
     return None if local else "run-option"  # without --no-publish eval publishes its report to claude.ai
 
 
-def run_words(tokens, text_from, cwd, run, depth):
+def shell_runs(tokens):
+    """True when the word after these is a command a shell runs: `bash -c` and its like, `bash <<<`, `eval`."""
+    for j, t in enumerate(tokens):
+        name, rest = os.path.basename(t), tokens[j + 1:]
+        if name == "eval" or name in RUN_SHELLS and \
+                (any(re.fullmatch(r"-\w*c", o) for o in rest) or all(o.startswith("-") for o in rest)):
+            return True
+    return False
+
+
+def check_word(text, cwd, run, depth, strict):
+    """The family of a word read as a command line. A `#` in it is a comment only for a shell that is given the word;
+    the shell that expands the word runs a substitution after the `#` too, so such a word is also read without it."""
+    family = check(text, depth) or run_check(text, cwd, run, depth, strict)
+    if not family and "#" in text and ("$(" in text or "`" in text):
+        text = text.replace("#", "_")
+        family = check(text, depth) or run_check(text, cwd, run, depth, strict)
+    return family
+
+
+def run_words(tokens, text_from, cwd, run, depth, alone=False):
     """The family of a forbidden command among the words of one segment, wherever it stands: a word `git`, `rm` or
     `claude` starts a command, `python... -m pytest|unittest` a test run, a word with whitespace is a command line.
     Words from index text_from on are text (git's own arguments, a run helper's): only one holding `$(` or a
-    backtick is read."""
+    backtick is read. alone: the segment is the whole call, with nothing around it (run_check)."""
     names, late = [os.path.basename(t) for t in tokens], None
     for i, t in enumerate(tokens):
         family = None
         if i >= text_from:
             if "$(" in t or "`" in t:
-                family = check(t, depth + 1) or run_check(t, cwd, run, depth + 1)
+                family = check_word(t, cwd, run, depth + 1, False)
         elif names[i] == "git":
             if RUN_STDIN_ARGS.intersection(names[:i]):
                 return "run-wrapped"
@@ -624,16 +685,19 @@ def run_words(tokens, text_from, cwd, run, depth):
         elif names[i] == "rm":
             family = check_segment(tokens[i:], depth)
         elif names[i] == "claude" and "plugin" in tokens[i + 1:] and "eval" in tokens[i + 1:]:
-            family = run_eval(tokens[i + 3:], cwd, run) if tokens[i + 1:i + 3] == ["plugin", "eval"] else "run-option"
+            family = run_eval(tokens[i + 3:], cwd, run) if alone and tokens[:3] == ["claude", "plugin", "eval"] \
+                else "run-option"  # it runs outside the sandbox, so no other command, path or environment comes with it
         elif (t[2:] or "".join(tokens[i + 1:i + 2])) in RUN_TEST and t.startswith("-m") and \
                 any(n.startswith("python") for n in names[:i]):  # -m pytest, -mpytest
             rest = tokens[i + (1 if t[2:] else 2):]
             family = None if parse_opts(rest, RUN_TEST[t[2:] or tokens[i + 1]])[0] else "run-option"
         elif helper_path(t):
             late = "run-option"  # a run helper behind other words: not the form the allow rules name
+        elif tokens[i + 1:i + 2] and tokens[i + 1] in RUN_ONE_COPY.get(names[i], ()):
+            family = "run-option"  # another copy of the script
         elif re.search(r"\s", t):
             line = RUN_STUCK_OPT.sub("", t)  # --split-string="git push", -S"git push": the string after the option
-            family = check(line, depth + 1) or run_check(line, cwd, run, depth + 1)
+            family = check_word(line, cwd, run, depth + 1, shell_runs(tokens[:i]))
         if family:
             return family
     return late
@@ -670,6 +734,161 @@ def take_redirects(tokens):
     return out
 
 
+# a here-document operator whose delimiter the shell and split_heredocs read alike; what the shell runs or joins in a
+# body with a bare delimiter; the opening of a git message given as "$(cat <<'X' ...)"
+RUN_HEREDOC = re.compile(r"""<<(-?)[ \t]*(?:'([^'\n\\$`]+)'|"([^"\n\\$`]+)"|(\\?)([A-Za-z_][A-Za-z0-9_]*))(?=[ \t\n;&|<>]|$)""")
+RUN_LIVE_BODY = re.compile(r"\\\n|`|\$[({\[]")
+RUN_GIT_TEXT = re.compile(r"""(?:^|[;&|\n])[ \t]*git[ \t]+(?:commit|merge)[ \t](?:[^;&|\n'"]|'[^'\n]*'|"[^"\n\\$`]*")*"$""")
+# substitutions whose end the shell and tokenize surely agree on: backticks, `${...}` and `$[...]` with no quote, escape
+# or comment in them (single quotes with no backtick apart), and a `[...]` that is no test command
+RUN_TICKS = re.compile(r"`(?:[^`\\'\"#\r]|'[^`'\"\r]*')*`")
+RUN_BRACES = {"": re.compile(r"""\$\{[^\s"'\\`{}$()<>|&;]*\}"""),
+              '"': re.compile(r"""\$\{[^\s|"'\\`{}$][^"'\\`{}$]*\}|\$\[[^"'\\`$\]]*\]""")}
+RUN_PLAIN = re.compile(r"""\"[^\s;&|<>()#"'`\\]*\"""")  # one word in double quotes that means the same without them
+RUN_BRACKET = re.compile(r"""\[[^\]\s;&|<>()#"'`\\$]*\]""")
+
+
+def substitution_end(cmd, i):
+    """The index after the `$(...)` that starts at index i inside double quotes, or None when the shell and tokenize may
+    not agree where it ends or what it says: `case`, an escape that double quotes drop, or a double quote but around
+    one plain word ("$(dirname "$0")"). The text itself is read later, as a command of its own: a quote, backtick or
+    comment that the end found here cuts is refused there."""
+    start, i, depth = i, i + 1, 0
+    while i < len(cmd):
+        c = cmd[i]
+        plain = RUN_PLAIN.match(cmd, i) if cmd[i - 1] != "$" else None
+        if plain:
+            i = plain.end()
+            continue
+        if c == '"' or (c == "\\" and cmd[i + 1:i + 2] in tuple('"\\$`')):
+            return None
+        if c == "'":
+            i = cmd.find("'", i + 1)
+            if i < 0:
+                return None
+        elif c in "()":
+            depth += 1 if c == "(" else -1
+            if not depth:
+                return None if re.search(r"\bcase\b", cmd[start:i]) else i + 1
+        i += 2 if c == "\\" else 1
+    return None
+
+
+def heredoc_end(cmd, at, m):
+    """The index after the closing line of the here-document of match m (RUN_HEREDOC) whose body starts at index at, or
+    None: no closing line, or a body the shell runs or joins lines of."""
+    word, i = m.group(2) or m.group(3) or m.group(5), at
+    while i < len(cmd):
+        end = cmd.find("\n", i) if "\n" in cmd[i:] else len(cmd)
+        if (cmd[i:end].lstrip("\t") if m.group(1) else cmd[i:end]) == word:
+            bare = m.group(5) and not m.group(4)
+            return None if bare and RUN_LIVE_BODY.search(cmd[at:i]) else end + 1
+        i = end + 1
+    return None
+
+
+def read_command(cmd):
+    """(the command with its continued lines joined, the same without its here-document bodies), read as the shell
+    reads it, or None when it is not sure that bash, zsh and the guard read it alike. A backslash at a line end joins,
+    but not in single quotes, a comment or a here-document, nor when it is escaped itself. Refused: a carriage return
+    outside quotes, in a comment too (part of a word for the shell, a blank for tokenize), a NUL, $'...' and $"...",
+    bash 5.3's `${ cmd; }`, a substitution whose end is not sure, a comment in parentheses. In a command of several
+    lines with a `<<` also what split_heredocs would drop wrongly (it takes a `<<X` in quotes or a comment for an
+    operator, and the shell then runs the lines it dropped), and every unquoted `(`, `[` other than the test command and
+    substitution, but for a git message "$(cat <<'X' ...)", whose text becomes `$_`."""
+    if REDIR in cmd or RIN in cmd:
+        return None
+    heredoc = "\n" in cmd and "<<" in cmd.replace("\\\n", "")
+    i, quote, opened, waiting, depth = 0, "", 0, [], 0
+    fresh = True  # at the start of a word: only there `#` starts a comment
+    out, whole = [], []  # out: the result; whole: with the git messages' `$(cat <<X`
+
+    def put(text):
+        out.append(text)
+        whole.append(text)
+
+    while i < len(cmd):
+        c, two = cmd[i], cmd[i:i + 2]
+        end = None  # the end of a piece taken as it is
+        if two == "\\\n" and quote != "'":
+            if cmd[i - 1:i] in ("<", "$"):
+                return None
+            cmd = cmd[:i] + cmd[i + 2:]
+            continue
+        if quote == "'":
+            quote = "" if c == quote else quote
+        elif c == "\\":
+            if two[1:] == "\r" and not quote:
+                return None
+            end, fresh = i + 2, False
+        elif c == "`" or two in ("${", "$[") or (quote and two == "$("):
+            if heredoc:
+                m = RUN_HEREDOC.match(cmd, i + 6) if quote and cmd.startswith("$(cat <<", i) else None
+                body = heredoc_end(cmd, m.end() + 1, m) if m and cmd[m.end():m.end() + 1] == "\n" else None
+                close = re.compile(r"[ \t]*\)").match(cmd, body) if body else None
+                if not close or opened != i - 1 or not RUN_GIT_TEXT.search(cmd[:i]):
+                    return None
+                out.append("$_")
+                whole.append(cmd[i:m.end() + 1] + close.group())
+                i = close.end()
+                continue
+            if two == "$(":
+                end = substitution_end(cmd, i)
+            else:
+                m = (RUN_TICKS if c == "`" else RUN_BRACES[quote]).match(cmd, i)
+                end = m and m.end()
+            if not end:
+                return None
+            fresh = False
+        elif quote:
+            quote = "" if c == quote else quote
+        elif c in "'\"":
+            quote, opened = c, i
+        elif c == "\r" or two in ("$'", '$"'):
+            return None
+        elif c in "()":
+            if heredoc and c == "(":
+                return None
+            depth = max(0, depth + (1 if c == "(" else -1))
+        elif fresh and not heredoc and cmd.startswith("[[ ", i):
+            end, fresh = i + 2, False
+        elif c == "[" and not (fresh and two in ("[ ", "[\t")):
+            if heredoc or not RUN_BRACKET.match(cmd, i):
+                return None
+        elif c == "#" and (fresh or cmd[i - 1:i] in ("<", ">")):
+            end = cmd.find("\n", i)
+            end = len(cmd) if end < 0 else end
+            if depth or not fresh or "\r" in cmd[i:end]:
+                return None
+        elif heredoc and cmd.startswith("<<<", i):
+            end, fresh = i + 3, False
+        elif heredoc and two == "<<":
+            m = RUN_HEREDOC.match(cmd, i)
+            if not m:
+                return None
+            waiting.append(m)
+            end, fresh = m.end(), False
+        elif c == "\n" and waiting:
+            at = i + 1
+            for m in waiting:
+                at = heredoc_end(cmd, at, m)
+                if at is None:
+                    return None
+            waiting = []
+            if at > len(cmd):
+                break  # the last closing line ends the command
+            i = at - 1  # that line's own newline
+        if end:
+            put(cmd[i:end])
+            i = end
+            continue
+        put(cmd[i])
+        fresh = not quote and cmd[i] in " \t\n;&|()"
+        i += 1
+    text = "".join(out)
+    return None if waiting or (heredoc and "".join(whole) != split_heredocs(cmd)[0]) else (cmd, text)
+
+
 HELPER_CALL = re.compile(r"python3\s+-I\s+(\S+\.py)")
 
 
@@ -686,18 +905,32 @@ def unquoted_helper_heredoc(cmd):
     return False
 
 
-def run_check(cmd, cwd, run, depth=0):
+def run_check(cmd, cwd, run, depth=0, strict=True):
     """The run-mode family of a command (push, tag, amend, merge or switch outside the run, an option, subcommand or
-    path off the run's closed lists, or one of the four families behind a wrapper or in a quoted string), or None."""
+    path off the run's closed lists, or one of the four families behind a wrapper or in a quoted string), or None.
+    strict: a shell runs cmd. Otherwise it is a word that may be only text (a pattern, a test ID): when it cannot be
+    read, it is refused only for what RUN_RAW names."""
+    if depth == 0 and run.root and cmd.strip() == "python3 -I %s/allow_rules.py remove %s" % (RUN_HELPERS, run.root):
+        return None  # it runs outside the sandbox: this text only, the one sandbox.py excludes; helper_args refuses all else
     if unquoted_helper_heredoc(cmd):
         return "run-option"
-    cleaned, shell_bodies = split_heredocs(cmd)
+    read = read_command(cmd)
+    if read is None:
+        return "run-unparsed" if strict or RUN_RAW.search(cmd.replace("\\\n", "")) else None
+    joined, cleaned = read
+    if joined != cmd:  # judged as the shell joins its lines
+        family = check(joined, depth) or ("run-option" if unquoted_helper_heredoc(joined) else None)
+        if family:
+            return family
+    shell_bodies = split_heredocs(joined)[1]
     try:
-        tokens = take_redirects(tokenize(cleaned, REDIR + RIN)) if depth <= MAX_DEPTH else None
+        raw = tokenize(cleaned, REDIR + RIN) if depth <= MAX_DEPTH else None
     except ValueError:
-        tokens = None
+        raw = None
+    tokens = None if raw is None else take_redirects(raw)
     if tokens is None:
         return "run-unparsed" if RUN_RAW.search(cleaned) else None
+    alone = depth == 0 and not any(t is SEP or REDIR in t or RIN in t or "$(" in t or "`" in t for t in raw)
     segment, family = [], None
     for tok in tokens + [SEP]:
         if tok is not SEP:
@@ -715,7 +948,7 @@ def run_check(cmd, cwd, run, depth=0):
             family = run_words(words, 0, cwd, run, depth) or \
                 helper_args(os.path.basename(words[usage + 2]), words[usage + 3:], cwd, run)
         else:
-            family = run_words(words, len(words), cwd, run, depth)
+            family = run_words(words, len(words), cwd, run, depth, alone)
         if not family and not all(t in ("/dev/null", "/dev/stdin", "/dev/stdout", "/dev/stderr")
                                   or run.writable(run.resolve(t, cwd)) for t in targets):
             family = "run-path"

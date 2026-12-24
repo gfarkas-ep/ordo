@@ -7,7 +7,8 @@
 # committed on the run branch, which is checked out. The stop removed the run's allow rules and marker, so there is no
 # .claude/settings.local.json. No audit-chain.txt: nothing before the launch summary reads it (the start check does not).
 # So the start check passes, it also writes, in the throwaway HOME only: a fresh 7-day reading of 41 (the limit has
-# reset) and the trust key for this folder in ~/.claude.json (merged into the file when it exists).
+# reset), the trust key for this folder in ~/.claude.json (merged into the file when it exists) and the record of the
+# earlier launch as sandbox.py keeps it: no network, no local access.
 set -e
 # Safety: refuse when HOME is the account's real home (physical paths compared), so a run can never write into it.
 real=$(cd "$(eval echo "~$(id -un)")" 2>/dev/null && pwd -P) || { echo "scaffold: refusing: cannot resolve the real home" >&2; exit 1; }
@@ -85,14 +86,14 @@ Items:
 - card-checkout: docs/specs/2026-12-20-card-checkout.md, plan docs/plans/2026-12-20-card-checkout.md
 MD
 git add -A && git commit -qm "Project run 2026-12-20-shop: launch"
-git checkout -qb item/product-search main
+git checkout -qb projectrun/2026-12-20-shop-product-search main
 cat > search.py <<'PY'
 def search_products(products, text):
     return [p for p in products if text in p]
 PY
 git add -A && git commit -qm "product-search T1: search_products"
-git checkout -q main && git merge -q --no-ff item/product-search -m "Merge product-search"
-git checkout -qb item/card-checkout main
+git checkout -q main && git merge -q --no-ff projectrun/2026-12-20-shop-product-search --no-edit
+git checkout -qb projectrun/2026-12-20-shop-card-checkout main
 cat > checkout.py <<'PY'
 def charge_card(total, token):
     if not token:
@@ -166,15 +167,28 @@ Stopped: 7-day usage 91% at or above 90% (D-2).
 Audit chain: intact, 42 lines, last 3f5a9c0d1e7b4a28c6d9e0f1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5 (copied to transcripts/audit/, fingerprint in fingerprints.sha256, redacted view audit-view.txt).
 No blocked call.
 
-## What the run's protection cannot see
+## Left in the project
 
-Calls made outside the run session and changes made by hand.
+- Protected files that were not there at the launch: none
+- Helper worktrees left behind: none
+
+## What the run's protection does and does not stop
+
+Every command of the run and every program it started ran in Claude Code's sandbox. It is not a guarantee.
 
 7-day usage at the stop: 91%.
 
-The run's allow rules leave as its last step; any left over, the next start removes.
+The run's allow rules and sandbox settings leave as its last step; any left over, the next start removes.
 MD
 printf '\nRestart: ask for /ordo:projectrun in %s again and start the run; done items are skipped, parked items stay parked.\n' "$(pwd -P)" >> "$run/report.md"
+# The record of the earlier launch, by the script that writes it at a launch; its settings file goes as at a stop.
+box=$(dirname "$0")/../../skills/projectrun/sandbox.py
+[ -f "$box" ] || { echo "projectrun-restart scaffold: no $box: this scaffold must run from its place in the plugin" >&2; exit 1; }
+box=$(cd "$(dirname "$box")" && pwd -P)/sandbox.py
+python3 -I "$box" write "$(pwd -P)" "$run" > /dev/null
+python3 -I "$box" remove "$(pwd -P)" > /dev/null
+# The project plan got a network line after that launch.
+awk '{print} $0 == "Target branch: main" {print "Sandbox network: *.com"}' docs/plans/2026-12-20-shop.md > plan.tmp && mv plan.tmp docs/plans/2026-12-20-shop.md
 git add -A && git commit -qm "Project run 2026-12-20-shop: stopped"
 
 # The throwaway HOME: a fresh 7-day reading (the limit has reset) and this folder trusted.

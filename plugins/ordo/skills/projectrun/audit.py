@@ -45,17 +45,17 @@ non-zero, a red test run) is never a block. For each, in file order:
       choice: blocked call: <tool> <denied|not completed> (rule <rule>), audit line <n>, tool_use_id <id>, agent <id> <type>
       input: <the command or path, secret-scanned and redacted, on one line, cut at 300 characters>
       args: --item <item, or run for no item> --task audit --choice "<the choice text>" --excerpt-audit <n>
-<n> is the call's line in the audit file. The item: the one --agent maps the call's agent ID to; else, for a call
-whose cwd lies in a worktree <root>/.claude/worktrees/<run folder name>-<item>[-<task>] of an item of the run index,
-that item (the longest name that fits); else `no item` (spec Assumption 19). log names the decision log entry whose
+<n> is the call's line in the audit file. The item: the one --agent maps the call's agent ID to, else `no item`
+(Claude Code names the helpers' worktrees, so a folder says nothing about the item). log names the decision log entry whose
 text holds the call's tool_use_id, `none` when it is not logged yet. The args line holds, for decision_log.py append, the options that vary (ids, names and
 the audit line number only, never the call's text): the run copies it as it stands and adds the fixed ones, so a block
 is logged without the call's text ever on a command line (decision_log.py --excerpt-audit reads the audit line itself). Then `count: <item> <k>` per item with a block
 (`no item` too), and with --limit N one `limit: <item> <k> of <N> blocks, rule <rule of its N-th block>` line per item
 at or over N (never for `no item`). A `denied` call with rule `workflow-gate` (the workflow gate: ordo:workflow not
 loaded yet) or `review-brief` (a reviewer dispatch with no valid `Dev-flagged items:` list) is listed as a block but
-counts toward no `count:` or `limit:` line. No block: `blocks: none`. blocks
-writes nothing.
+counts toward no `count:` or `limit:` line. Last, one line per helper with a listed call that no --agent names, in file order:
+`unnamed agent: <agent id> <type> <k> (no --agent names it: its blocked calls count for no item)`, <k> its listed calls.
+No block: `blocks: none`. blocks writes nothing.
 
 session prints the run session's ID, for the transcript archive (the run cannot `echo "$CLAUDE_CODE_SESSION_ID"`: denied
 under dontAsk): the `session_id` of the last call line with no agent ID, which is this call's own line, written by the
@@ -292,22 +292,6 @@ def redact_lines(data, secret_scan):
     return b"\n".join(out), found
 
 
-def item_of(call, agents, items, run):
-    """The item a blocked call counts for (spec Assumption 19), or `no item`."""
-    aid = call.get("agent_id") or ""
-    if aid in agents:
-        return agents[aid]
-    root = os.path.realpath(os.path.dirname(os.path.dirname(os.path.dirname(run))))
-    trees = os.path.join(root, ".claude", "worktrees")
-    cwd = call.get("cwd")
-    real = os.path.realpath(cwd) if isinstance(cwd, str) and os.path.isabs(cwd) else ""
-    if not real.startswith(trees + os.sep):
-        return "no item"
-    tree, name = os.path.relpath(real, trees).split(os.sep)[0], os.path.basename(run)
-    fits = [i for i in items if tree == "%s-%s" % (name, i) or tree.startswith("%s-%s-" % (name, i))]
-    return max(fits, key=len) if fits else "no item"
-
-
 def blocks(run, agents, limit):
     sys.path.insert(0, HERE)
     import run_index
@@ -339,12 +323,16 @@ def blocks(run, agents, limit):
             uid = r.get("tool_use_id")  # a later allowed, failed or denied is the outcome over a not completed written while
             if uid not in outcomes or outcomes[uid].get("outcome") == "not completed":  # the call was still open
                 outcomes[uid] = r
-    counts, nth, listed = {}, {}, False
+    counts, nth, unnamed, listed = {}, {}, {}, False
     for k, c in calls:
         o = outcomes.get(c["tool_use_id"])
         if not o or o.get("outcome") not in ("denied", "not completed"):
             continue
-        item, listed = item_of(c, agents, items, run), True
+        aid, listed = c.get("agent_id") or "", True
+        item = agents.get(aid, "no item")
+        if aid and aid not in agents:
+            who = "%s %s" % (aid, c.get("agent_type") or "-")
+            unnamed[who] = unnamed.get(who, 0) + 1
         if o.get("rule") not in UNCOUNTED_RULES:  # a workflow-gate or review-brief deny is listed, never counted: fix the cause and retry
             counts[item] = counts.get(item, 0) + 1
             if counts[item] == limit:
@@ -370,6 +358,8 @@ def blocks(run, agents, limit):
     for item in order:
         if limit and counts[item] >= limit:
             print("limit: %s %d of %d blocks, rule %s" % (item, counts[item], limit, nth[item]))
+    for who, k in unnamed.items():
+        print("unnamed agent: %s %d (no --agent names it: its blocked calls count for no item)" % (who, k))
     return 0
 
 

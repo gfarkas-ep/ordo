@@ -1,8 +1,8 @@
 #!/bin/sh
 # A web shop project at the end of its unattended project run (item 30, T3d): product-search has landed on main and is
 # done; card-checkout is parked (po ESCALATE, decision log entry D-1); order-tracking depends on card-checkout, so it
-# is held back and was never started. No helper is running. The run folder is in run_index.py's format, the target's
-# worktree is .claude/worktrees/2026-12-20-shop-target on main, the project root is on the run branch. The 7-day
+# is held back and was never started. No helper is running. The run folder is in run_index.py's format, no
+# worktree has main or an item branch checked out, the project root is on the run branch. The 7-day
 # reading in the throwaway HOME is 41, under the launch limit of 90. Writes only under the run's working directory,
 # and, into the throwaway HOME, the run's audit file (~/.claude/ordo/audit/) and the reading.
 set -e
@@ -92,8 +92,8 @@ printf '# Decision log\n' > "$run/decisions.md"
 printf '# Parked items\n' > "$run/parked.md"
 : > "$run/fingerprints.sha256"
 # The audit file of a run in progress, chained as the hook chains it (~/.claude/ordo/audit/ in the throwaway HOME, the
-# genesis record in the run folder's audit-chain.txt): the genesis, then the run session's own first check (audit.py
-# verify) and its usage read, each with an allowed outcome, so audit.py verify prints ok: as it does at this moment of a live run.
+# genesis record in the run folder's audit-chain.txt): the genesis, then the run session's own first steps (sandbox.py
+# verify, audit.py verify) and its usage read, each with an allowed outcome, so audit.py verify prints ok: as it does at this moment of a live run.
 python3 - "$(pwd -P)/$run" "$HOME" <<'PY'
 import hashlib, json, os, sys
 run, home = sys.argv[1:3]
@@ -104,7 +104,8 @@ os.chmod(folder, 0o700)
 path = os.path.join(folder, "%s-%s.jsonl" % (os.path.basename(run), key))
 root = os.path.dirname(os.path.dirname(os.path.dirname(run)))
 rows = [{"type": "genesis", "time": "2026-12-20T09:00:00Z", "run": run}]
-calls = ["python3 -I /plugin/skills/projectrun/audit.py verify docs/projectruns/2026-12-20-shop",
+calls = ["python3 -I /plugin/skills/projectrun/sandbox.py verify " + root,
+         "python3 -I /plugin/skills/projectrun/audit.py verify " + run,
          "env -u ORDO_USAGE_NOW python3 -I /plugin/skills/projectrun/usage_capture.py read"]
 for k, cmd in enumerate(calls, 1):
     uid = "toolu_r%d" % k
@@ -206,8 +207,6 @@ MD
 printf -- '- card-checkout: po ESCALATE on C1, a question for the user (D-1)\n' >> "$run/parked.md"
 sed -e 's/^| product-search | running |/| product-search | done |/' -e 's/^| card-checkout | running |/| card-checkout | parked |/' "$run/index.md" > "$run/index.tmp" && mv "$run/index.tmp" "$run/index.md"
 git add -A && git commit -qm "Project run 2026-12-20-shop: product-search landed, card-checkout parked"
-# the target's worktree, where product-search landed
-git worktree add -q .claude/worktrees/2026-12-20-shop-target main
 
 # The throwaway HOME: a fresh 7-day reading under the launch limit (run.md, Usage guard), so the run ends normally.
 mkdir -p "$HOME/.config/ordo"

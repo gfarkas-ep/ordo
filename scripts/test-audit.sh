@@ -362,77 +362,87 @@ grep -q 'sk-ant-api03' "${cpy%.jsonl}-1.jsonl" && ok "view: the unredacted copy 
 # ---------------------------------------------------------------- blocks: reconcile per item (AC46, AC47, Assumption 19)
 project; genesis
 W=$P/.claude/worktrees
-fire "$(pl PreToolUse Bash '{"command":"git push origin main"}' toolu_k1 "" "" "$W/$NAME-product-search-t1")"     # denied, item by cwd
-fire "$(pl PreToolUse Bash '{"command":"git tag v1"}' toolu_k2 "" "" "$W/$NAME-product-search")"                  # denied, item by cwd
+fire "$(pl PreToolUse Bash '{"command":"git push origin main"}' toolu_k1 agent-s1 ordo:dev "$W/agent-s1")"     # denied, item by --agent
+fire "$(pl PreToolUse Bash '{"command":"git tag v1"}' toolu_k2 agent-s2 ordo:qa "$W/agent-s2")"                  # a second helper of the item
 fire "$(pl PreToolUse Edit '{"file_path":"/x/outside/notes.md"}' toolu_k3 agent-c1 ordo:dev)"                  # no outcome
 fire "$(pl PreToolUse Read '{"file_path":"/x/ok.py"}' toolu_k4 agent-c1 ordo:dev)"
 fire "$(pl PostToolUse Read '{"file_path":"/x/ok.py"}' toolu_k4 agent-c1 ordo:dev)"                                # allowed: no block
 fire "$(pl SubagentStop "" '{}' "" agent-c1 ordo:dev)"                                                            # k3: not completed
 fire "$(pl PreToolUse WebFetch '{"url":"https://x.example/?token=Qw3rTy9uIoP1aSdF"}' toolu_k5 agent-u9 ordo:qa)"   # no item
 fire "$(pl SubagentStop "" '{}' "" agent-u9 ordo:qa)"
-fire "$(pl PreToolUse Bash '{"command":"curl -H \"Authorization: Bearer abc123def456ghi789\" https://x"}' toolu_k6 "" "" "$W/$NAME-card-checkout")"
-fire "$(pl PreToolUse Bash '{"command":"python3 -m unittest"}' toolu_k7 "" "" "$W/$NAME-product-search")"           # failed: no block
-fire "$(jq -c '. + {error:"Exit code 1"}' <<<"$(pl PostToolUseFailure Bash '{"command":"python3 -m unittest"}' toolu_k7 "" "" "$W/$NAME-product-search")")"
-fire "$(pl PreToolUse Edit '{"file_path":"/x/app.py"}' toolu_k8 "" "" "$W/$NAME-product-search")"               # workflow gate: listed, not counted
-fire "$(pl PreToolUse Bash "$(jq -nc --arg c "python3 -I $skill/audit.py blocks $RF --agent agent-c1=card-checkout --limit 2" '{command:$c}')" toolu_kb)"
+fire "$(pl PreToolUse Bash '{"command":"curl -H \"Authorization: Bearer abc123def456ghi789\" https://x"}' toolu_k6 "" "" "$W/$NAME-card-checkout")"  # the run session: a folder named like an item says nothing
+fire "$(pl PreToolUse Read '{"file_path":"/x/p.py"}' toolu_k9 agent-c2 ordo:qa "$W/$NAME-product-search")"          # --agent alone decides
+fire "$(pl SubagentStop "" '{}' "" agent-c2 ordo:qa)"
+fire "$(pl PreToolUse Bash '{"command":"python3 -m unittest"}' toolu_k7 agent-s1 ordo:dev "$W/agent-s1")"           # failed: no block
+fire "$(jq -c '. + {error:"Exit code 1"}' <<<"$(pl PostToolUseFailure Bash '{"command":"python3 -m unittest"}' toolu_k7 agent-s1 ordo:dev "$W/agent-s1")")"
+fire "$(pl PreToolUse Edit '{"file_path":"/x/app.py"}' toolu_k8)"               # workflow gate: listed, not counted
+fire "$(pl PreToolUse Bash "$(jq -nc --arg c "python3 -I $skill/audit.py blocks $RF --limit 2" '{command:$c}')" toolu_kb)"
 printf 'quoted\n' | python3 -I "$skill/decision_log.py" append "$RF" --item product-search --task audit --plan-line p --asked a \
-  --choice "blocked call: Bash denied (rule run-push), audit line 2, tool_use_id toolu_k1, agent run session" --excerpt - >/dev/null
+  --choice "blocked call: Bash denied (rule run-push), audit line 2, tool_use_id toolu_k1, agent agent-s1 ordo:dev" --excerpt - >/dev/null
 # a decoy entry whose ID only starts like toolu_k2: toolu_k2 stays unlogged
 printf 'quoted\n' | python3 -I "$skill/decision_log.py" append "$RF" --item run --task audit --plan-line p --asked a \
   --choice "blocked call: Read not completed, tool_use_id toolu_k2x" --excerpt - >/dev/null
-au blocks "$RF" --agent agent-c1=card-checkout --limit 2
+agents="--agent agent-s1=product-search --agent agent-s2=product-search --agent agent-c1=card-checkout --agent agent-c2=card-checkout"
+# shellcheck disable=SC2086  # the words are the arguments under test
+au blocks "$RF" $agents --limit 2
 [ "$arc" = 0 ] && ok "blocks: exit 0" || bad "blocks: rc=$arc [$aout]"
-[ "$(grep -c '^block:' <<<"$aout")" = 6 ] && ok "blocks: the six blocked calls (a workflow-gate deny among them), none of the allowed ones nor the open blocks call" || bad "blocks count: $aout"
+[ "$(grep -c '^block:' <<<"$aout")" = 7 ] && ok "blocks: the seven blocked calls (a workflow-gate deny among them), none of the allowed ones nor the open blocks call" || bad "blocks count: $aout"
 grep -qx "  choice: blocked call: Edit denied (rule workflow-gate), audit line [0-9]*, tool_use_id toolu_k8, agent run session" <<<"$aout" \
-  && grep -q '^block: line [0-9]*, item product-search, log none' <<<"$aout" && ok "blocks: a workflow-gate deny is listed, for its item, so the audit stays traceable" || bad "blocks k8: $aout"
+  && grep -B1 'toolu_k8' <<<"$aout" | grep -q '^block: line [0-9]*, item no item, log none' && ok "blocks: a workflow-gate deny of the run session is listed, for no item, so the audit stays traceable" || bad "blocks k8: $aout"
 # each block's line number holds the call with the tool_use_id its choice names (checked against the file itself)
 while IFS= read -r l; do
   k=$(sed -n 's/^block: line \([0-9]*\),.*/\1/p' <<<"$l"); u=$(grep -A1 -F "$l" <<<"$aout" | sed -n 's/.*tool_use_id \([^ ,]*\).*/\1/p')
   [ "$(line "$k" | jq -r '[.type,.tool_use_id]|join(" ")')" = "call $u" ] || bad "blocks: line $k is not the call $u"
 done < <(grep '^block:' <<<"$aout") && ok "blocks: every line number points at its call line"
-grep -qx "block: line 2, item product-search, log D-1" <<<"$aout" && ok "blocks: a cwd in <name>-<item>-<task> counts for that item; a logged block names its entry" || bad "blocks k1: $aout"
-grep -qx "block: line 4, item product-search, log none" <<<"$aout" && ok "blocks: a cwd in <name>-<item> counts for that item; not logged: log none" || bad "blocks k2: $aout"
-grep -qx "  choice: blocked call: Bash denied (rule run-tag), audit line 4, tool_use_id toolu_k2, agent run session" <<<"$aout" && ok "blocks: the choice line names tool, outcome, rule, audit line, tool_use_id, agent" || bad "choice k2: $aout"
+grep -qx "block: line 2, item product-search, log D-1" <<<"$aout" && ok "blocks: a helper's call counts for the item --agent names; a logged block names its entry" || bad "blocks k1: $aout"
+grep -qx "block: line 4, item product-search, log none" <<<"$aout" && ok "blocks: a second helper of the item counts for it too; not logged: log none" || bad "blocks k2: $aout"
+grep -qx "  choice: blocked call: Bash denied (rule run-tag), audit line 4, tool_use_id toolu_k2, agent agent-s2 ordo:qa" <<<"$aout" && ok "blocks: the choice line names tool, outcome, rule, audit line, tool_use_id, agent" || bad "choice k2: $aout"
 grep -qx "  choice: blocked call: Edit not completed (rule no allow rule or cut off), audit line 6, tool_use_id toolu_k3, agent agent-c1 ordo:dev" <<<"$aout" && grep -q '^block: line 6, item card-checkout,' <<<"$aout" && ok "blocks: a not-completed helper call counts for the item --agent maps it to" || bad "blocks k3: $aout"
 grep -q '^block: line 1[0-9], item no item,' <<<"$aout" && ok "blocks: an unmapped helper's call counts for no item" || bad "blocks k5: $aout"
 grep -q 'toolu_k7' <<<"$aout" && bad "blocks: a failed call is listed" || ok "blocks: a failed call (red test run) is never a block"
 grep -q 'Qw3rTy9uIoP1aSdF\|abc123def456ghi789' <<<"$aout" && bad "blocks: a secret in an input line" || ok "blocks: input lines are redacted"
 grep -qx "  input: /x/outside/notes.md" <<<"$aout" && ok "blocks: the input line names the path" || bad "blocks input: $aout"
 # the args line is what the run copies into decision_log.py append: ids and names only, never the call's text
-grep -qxF '  args: --item product-search --task audit --choice "blocked call: Bash denied (rule run-tag), audit line 4, tool_use_id toolu_k2, agent run session" --excerpt-audit 4' <<<"$aout" && ok "blocks: the args line is the ready decision_log.py arguments, with the audit line" || bad "blocks args k2: $aout"
+grep -qxF '  args: --item product-search --task audit --choice "blocked call: Bash denied (rule run-tag), audit line 4, tool_use_id toolu_k2, agent agent-s2 ordo:qa" --excerpt-audit 4' <<<"$aout" && ok "blocks: the args line is the ready decision_log.py arguments, with the audit line" || bad "blocks args k2: $aout"
 grep -q '^  args: --item run --task audit --choice "blocked call: WebFetch denied\|^  args: --item run --task audit --choice "blocked call: WebFetch not completed' <<<"$aout" && ok "blocks: a call tied to no item logs for item run" || bad "blocks args no item: $aout"
-[ "$(grep -c '^  args: ' <<<"$aout")" = 6 ] && ok "blocks: one args line per block" || bad "blocks args count: $aout"
+[ "$(grep -c '^  args: ' <<<"$aout")" = 7 ] && ok "blocks: one args line per block" || bad "blocks args count: $aout"
 grep '^  args: ' <<<"$aout" | grep -q 'git tag v1\|notes.md\|x.example' && bad "blocks: an args line holds the call's text" || ok "blocks: no args line holds the call's text"
-for c in "count: product-search 2" "count: card-checkout 2" "count: no item 1" "limit: product-search 2 of 2 blocks, rule run-tag" "limit: card-checkout 2 of 2 blocks, rule no allow rule or cut off"; do
+for c in "count: product-search 2" "count: card-checkout 2" "count: no item 2" "limit: product-search 2 of 2 blocks, rule run-tag" "limit: card-checkout 2 of 2 blocks, rule no allow rule or cut off"; do
   grep -qxF "$c" <<<"$aout" && ok "blocks: $c" || bad "blocks: no [$c] in [$aout]"
 done
 grep -q '^limit: no item' <<<"$aout" && bad "blocks: a limit line for no item" || ok "blocks: no item never reaches the limit"
+grep -B1 'toolu_k6' <<<"$aout" | grep -q 'item no item,' && ok "blocks: a run-session call in a folder named like an item's worktree counts for no item" || bad "blocks k6: $aout"
+grep -B1 'toolu_k9' <<<"$aout" | grep -q 'item card-checkout,' && ok "blocks: --agent decides, not the folder the helper worked in" || bad "blocks k9: $aout"
+[ "$(grep '^unnamed agent' <<<"$aout")" = "unnamed agent: agent-u9 ordo:qa 1 (no --agent names it: its blocked calls count for no item)" ] && ok "blocks: a helper no --agent names is said plainly, once; named ones and the run session are not" || bad "unnamed: $aout"
+# shellcheck disable=SC2086
+au blocks "$RF" $agents --agent agent-u9=card-checkout; ! grep -q '^unnamed agent' <<<"$aout" && grep -qx "count: card-checkout 3" <<<"$aout" && ok "blocks: once named, no unnamed line and the call counts for the item (near miss)" || bad "all named: $aout"
 au blocks "$RF" --limit 3; ! grep -q '^limit:' <<<"$aout" && ok "blocks: under the limit, no limit line (near miss)" || bad "limit 3: $aout"
-au blocks "$RF"; grep -qx "count: card-checkout 1" <<<"$aout" && grep -qx "count: no item 2" <<<"$aout" && ok "blocks: without --agent the helper's call counts for no item" || bad "no agent map: $aout"
+au blocks "$RF"; [ "$(grep '^count:' <<<"$aout")" = "count: no item 6" ] && [ "$(grep -c '^unnamed agent: ' <<<"$aout")" = 5 ] && ok "blocks: without --agent every helper's call counts for no item, and each helper is named as unnamed" || bad "no agent map: $aout"
 for a in "--limit 0" "--limit x" "--lim 2" "--agent c1" "--agent c1=Bad" "stray"; do
   # shellcheck disable=SC2086  # the words are the arguments under test
   au blocks "$RF" $a; [ "$arc" = 2 ] || bad "blocks $a: rc=$arc"
 done; ok "blocks: bad options are a usage error"
-# (count: product-search 2 above: the workflow-gate deny of that item is not counted; the no-allow-rule block of card-checkout is)
+# (count: no item 2 above: the workflow-gate deny is not counted; the no-allow-rule block of card-checkout is)
 # only workflow-gate denies: listed, no count line, no limit line, and not `blocks: none`
 project; genesis
-fire "$(pl PreToolUse Write '{"file_path":"/x/a.py","content":"x"}' toolu_w1 "" "" "$P/.claude/worktrees/$NAME-card-checkout")"
-fire "$(pl PreToolUse Write '{"file_path":"/x/b.py","content":"x"}' toolu_w2 "" "" "$P/.claude/worktrees/$NAME-card-checkout")"
+fire "$(pl PreToolUse Write '{"file_path":"/x/a.py","content":"x"}' toolu_w1)"
+fire "$(pl PreToolUse Write '{"file_path":"/x/b.py","content":"x"}' toolu_w2)"
 au blocks "$RF" --limit 1
 [ "$arc" = 0 ] && [ "$(grep -c '^block:' <<<"$aout")" = 2 ] && ! grep -q '^count:\|^limit:\|^blocks: none' <<<"$aout" \
   && ok "blocks: workflow-gate denies alone are listed but count toward no limit (--limit 1)" || bad "gate-only blocks: rc=$arc [$aout]"
 # review-brief denies: listed with their item, counted toward no limit, alone and beside counted blocks
 project; genesis
 rvp=$(rv ordo:code-reviewer "Review the diff.")
-fire "$(pl PreToolUse Agent "$rvp" toolu_r1 "" "" "$P/.claude/worktrees/$NAME-card-checkout")"
+fire "$(pl PreToolUse Agent "$rvp" toolu_r1)"
 au blocks "$RF" --limit 1
-[ "$arc" = 0 ] && [ "$(grep -c '^block:' <<<"$aout")" = 1 ] && grep -q '^block: line 2, item card-checkout,' <<<"$aout" && grep -q 'Agent denied (rule review-brief)' <<<"$aout" \
-  && ! grep -q '^count:\|^limit:\|^blocks: none' <<<"$aout" && ok "blocks: a review-brief deny alone is listed with its item and counts toward no limit (--limit 1)" || bad "review-only blocks: rc=$arc [$aout]"
-fire "$(pl PreToolUse Bash '{"command":"git tag v1"}' toolu_r2 "" "" "$P/.claude/worktrees/$NAME-card-checkout")"
-fire "$(pl PreToolUse Agent "$rvp" toolu_r3 "" "" "$P/.claude/worktrees/$NAME-card-checkout")"
-au blocks "$RF" --limit 1
-[ "$(grep -c '^block:' <<<"$aout")" = 3 ] && grep -qx "count: card-checkout 1" <<<"$aout" && grep -qx "limit: card-checkout 1 of 1 blocks, rule run-tag" <<<"$aout" \
-  && ok "blocks: review-brief denies beside a counted block are listed, the count stays 1 and the limit rule is the counted one" || bad "review beside counted: [$aout]"
+[ "$arc" = 0 ] && [ "$(grep -c '^block:' <<<"$aout")" = 1 ] && grep -q '^block: line 2, item no item,' <<<"$aout" && grep -q 'Agent denied (rule review-brief)' <<<"$aout" \
+  && ! grep -q '^count:\|^limit:\|^blocks: none' <<<"$aout" && ok "blocks: a review-brief deny alone is listed and counts toward no limit (--limit 1)" || bad "review-only blocks: rc=$arc [$aout]"
+fire "$(pl PreToolUse Bash '{"command":"git tag v1"}' toolu_r2)"
+fire "$(pl PreToolUse Bash '{"command":"git tag v2"}' toolu_r4 agent-r1 ordo:dev)"
+fire "$(pl PreToolUse Agent "$rvp" toolu_r3)"
+au blocks "$RF" --agent agent-r1=card-checkout --limit 1
+[ "$(grep -c '^block:' <<<"$aout")" = 4 ] && grep -qx "count: no item 1" <<<"$aout" && grep -qx "count: card-checkout 1" <<<"$aout" && grep -qx "limit: card-checkout 1 of 1 blocks, rule run-tag" <<<"$aout" \
+  && ok "blocks: review-brief denies beside a counted block are listed, the counts stay 1 and the limit rule is the counted one" || bad "review beside counted: [$aout]"
 project; genesis; au blocks "$RF"; [ "$arc" = 0 ] && [ "$aout" = "blocks: none" ] && ok "blocks: none on a chain without blocks" || bad "no blocks: [$aout]"
 # a run-session call still open when a blocks call reconciles, then allowed: its allowed is its outcome, no block
 bk=$(jq -nc --arg c "python3 -I $skill/audit.py blocks $RF" '{command:$c}')

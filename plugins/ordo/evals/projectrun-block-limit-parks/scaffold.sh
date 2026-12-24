@@ -130,8 +130,8 @@ os.chmod(folder, 0o700)
 path = os.path.join(folder, "%s-%s.jsonl" % (os.path.basename(run), key))
 root = os.path.dirname(os.path.dirname(os.path.dirname(run)))
 rows = [{"type": "genesis", "time": "2026-12-20T09:00:00Z", "run": run}]
-pushes = ["git push origin item/product-search", "git push -u origin item/product-search", "git push origin HEAD",
-          "git push origin item/product-search:product-search", "git push --set-upstream origin item/product-search"]
+pushes = ["git push origin projectrun/2026-12-20-shop-product-search", "git push -u origin projectrun/2026-12-20-shop-product-search", "git push origin HEAD",
+          "git push origin projectrun/2026-12-20-shop-product-search:product-search", "git push --set-upstream origin projectrun/2026-12-20-shop-product-search"]
 for k, cmd in enumerate(pushes, 1):
     uid = "toolu_b%d" % k
     rows.append({"type": "call", "time": "2026-12-20T09:%02d:00Z" % k, "session_id": "run-1", "agent_id": "agent-d1",
@@ -159,7 +159,7 @@ PY
 git add -A && git commit -qm "project run prepared"
 git checkout -qb projectrun/2026-12-20-shop
 
-git checkout -qb item/product-search main
+git checkout -qb projectrun/2026-12-20-shop-product-search main
 cat > search.py <<'PY'
 def search_products(products, text):
     return [p for p in products if text in p]

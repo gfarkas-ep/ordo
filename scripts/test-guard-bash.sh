@@ -3,85 +3,7 @@
 # Seam: hook stdin -> stdout + exit code. Set GUARD=<path> to test another script (used for the red run).
 set -euo pipefail
 
-root=$(cd "$(dirname "$0")/.." && pwd)
-guard=${GUARD:-$root/plugins/ordo/hooks/guard_bash.py}
-tmp_root=${TMPDIR:-/tmp}
-tmp_root=${tmp_root%/}
-# The guard always treats /tmp as a temp folder, so a fixture under it would turn "outside the project" paths into
-# temp paths (on Linux TMPDIR is unset). Use a root that is not under /tmp.
-case $(cd "$tmp_root" && pwd -P)/ in
-  /tmp/*|/private/tmp/*)
-    tmp_root=
-    for cand in /var/tmp "$HOME/.cache"; do
-      if mkdir -p "$cand" 2>/dev/null && [ -w "$cand" ]; then tmp_root=$cand; break; fi
-    done
-    [ -n "$tmp_root" ] || { echo "no fixture root outside /tmp (tried /var/tmp, \$HOME/.cache)" >&2; exit 2; } ;;
-esac
-work=$(mktemp -d "$tmp_root/guard-test.XXXXXX")
-cleanup() {
-  st=$?
-  if [ -n "${work:-}" ] && [ -d "$work" ] && [ "${work#"$tmp_root"/}" != "$work" ]; then
-    rm -r "$work"
-  fi
-  [ "$st" != 0 ] || [ "${finished:-}" = 1 ] || exit 3  # bash 3.2: an abort under set -e reaches the trap with $? 0
-  exit "$st"
-}
-trap cleanup EXIT
-
-command -v jq >/dev/null || { echo "jq is required" >&2; exit 2; }
-command -v python3 >/dev/null || { echo "python3 is required" >&2; exit 2; }
-[ -f "$guard" ] || { echo "guard script not found: $guard" >&2; exit 2; }
-
-unset ORDO_PROJECTRUN        # the run marker: only the run-mode section below sets it
-fakehome="$work/fakehome"   # stands in for the user's real home path
-mkdir -p "$work/payloads"
-
-fails=0
-total=0
-pass() { echo "ok   - $1"; }
-fail() { echo "FAIL - $1"; fails=$((fails + 1)); }
-
-# run_guard <stdin-text>: sets out, err, rc
-run_guard() {
-  out=$(cd "${rundir:-.}" && printf '%s' "$1" | HOME="$fakehome" python3 "$guard" 2>"$work/err") && rc=0 || rc=$?
-  err=$(cat "$work/err")
-}
-
-# sample <deny|allow> <family|-> <command>: Bash payload; checks exit 0, verdict, reason on deny
-sample() {
-  local want=$1 family=$2 cmd=$3 payload verdict reason
-  total=$((total + 1))
-  payload=$(jq -n --arg c "$cmd" '{tool_name: "Bash", tool_input: {command: $c}}')
-  printf '%s' "$payload" > "$work/payloads/$total.json"
-  run_guard "$payload"
-  if [ "$rc" -ne 0 ]; then fail "$want [$cmd]: exit $rc, want 0"; return; fi
-  if [ "$want" = allow ]; then
-    if [ -z "$out" ]; then pass "allow [$cmd]"; else fail "allow [$cmd]: unexpected stdout: $out"; fi
-    return
-  fi
-  verdict=$(jq -r '.hookSpecificOutput.permissionDecision // empty' <<<"$out" 2>/dev/null) || verdict=
-  reason=$(jq -r '.hookSpecificOutput.permissionDecisionReason // empty' <<<"$out" 2>/dev/null) || reason=
-  if [ "$verdict" != deny ]; then fail "deny [$cmd]: not denied (stdout: ${out:-<empty>})"; return; fi
-  if [ "$(jq -r '.hookSpecificOutput.hookEventName' <<<"$out")" != PreToolUse ]; then fail "deny [$cmd]: hookEventName is not PreToolUse"; return; fi
-  case $reason in *"rule $family"*) ;; *) fail "deny [$cmd]: reason does not name rule $family: $reason"; return ;; esac
-  case $reason in *'! '*) ;; *) fail "deny [$cmd]: reason lacks the '! <command>' escape: $reason"; return ;; esac
-  pass "deny($family) [$cmd]"
-}
-
-# raw <label> <want: allow|failopen> <stdin-text> [closed-stdin]: fail-open and malformed payload paths
-raw() {
-  local label=$1 want=$2 input=$3
-  total=$((total + 1))
-  printf '%s' "$input" > "$work/payloads/$total.json"
-  run_guard "$input"
-  if [ "$rc" -eq 2 ]; then fail "$label: exit 2 (would block)"; return; fi
-  if [ "$rc" -ne 0 ]; then fail "$label: exit $rc, want 0"; return; fi
-  if [ -n "$out" ]; then fail "$label: stdout not empty: $out"; return; fi
-  if [ "$want" = failopen ]; then
-    case $err in *"failed open"*) ;; *) fail "$label: stderr lacks 'failed open': ${err:-<empty>}"; return ;; esac
-  fi
-  pass "$label"
-}
+. "$(dirname "${BASH_SOURCE[0]}")/guard-helpers.sh"
 
 # --- rebase (AC2) -----------------------------------------------------------
 for c in 'git rebase main' 'git rebase -i HEAD~3' 'git rebase --continue' 'git rebase --abort'; do
@@ -354,41 +276,7 @@ gcase "not UTF-8 project, global off gives off" allow $'\xff\xfe\n' "$OFF"
 gcase "directory named CLAUDE.md at project, global off gives off" allow @dir "$OFF"
 
 # --- run mode (item 30 AC14, AC7): ORDO_PROJECTRUN=<run folder> set by the project run's launch ---------------
-# A project with a run folder whose project plan names target branch main, the run branch, an item branch and a user
-# branch, each but main checked out in a worktree. The guard reads git's files only; git here only builds the fixture.
-rp=$(mkdir -p "$work/rp" && cd "$work/rp" && pwd -P)
-rf=$rp/docs/projectruns/2026-12-20-shop
-mkdir -p "$rf" "$rp/docs/plans"
-printf '# Project run 2026-12-20-shop\n\nProject plan: docs/plans/2026-12-20-shop.md\n\n## Status\n' > "$rf/index.md"
-printf '# Plan: shop\n\n## Items\n1. search.\n\nTarget branch: `main`\n\n## Changes after the panel\nok\n' > "$rp/docs/plans/2026-12-20-shop.md"
-(cd "$rp" && git init -q -b main . && git -c user.email=t@t -c user.name=t commit -q --allow-empty -m init &&
-  git branch projectrun/2026-12-20-shop && git branch projectrun/2026-12-20-shop-search && git branch other &&
-  git worktree add -q .claude/worktrees/run projectrun/2026-12-20-shop &&
-  git worktree add -q .claude/worktrees/item projectrun/2026-12-20-shop-search &&
-  git worktree add -q .claude/worktrees/oth other) || { echo "run-mode fixture: git failed" >&2; exit 2; }
-wt=$rp/.claude/worktrees
-# rsample <want: allow|deny> <family|-> <cwd> <command> [marker]: a payload with that cwd and ORDO_PROJECTRUN set
-# (default: the fixture's run folder; "-" leaves it unset). TMPDIR is a folder of its own: the fixture lies in the real
-# one, where the guard lets a run write.
-rsample() {
-  local want=$1 family=$2 cwd=$3 cmd=$4 marker=${5-$rf} payload verdict reason label
-  total=$((total + 1)); label="run mode${5:+ ($5)}, in ${cwd#"$rp"}"
-  payload=$(jq -n --arg c "$cmd" --arg d "$cwd" --arg t "${transcript-$fakehome/.claude/projects/p/s1.jsonl}" \
-    '{tool_name: "Bash", tool_input: {command: $c}, cwd: $d, transcript_path: $t} | if $t == "" then del(.transcript_path) else . end')
-  if [ "$marker" = - ]; then
-    out=$(printf '%s' "$payload" | env -u ORDO_PROJECTRUN HOME="$fakehome" python3 "$guard" 2>"$work/err") && rc=0 || rc=$?
-  else
-    out=$(printf '%s' "$payload" | ORDO_PROJECTRUN="$marker" HOME="$fakehome" TMPDIR="$work/tmp" python3 "$guard" 2>"$work/err") && rc=0 || rc=$?
-  fi
-  if [ "$rc" -ne 0 ]; then fail "$label: $want [$cmd]: exit $rc"; return; fi
-  if [ "$want" = allow ]; then
-    if [ -z "$out" ]; then pass "$label: allow [$cmd]"; else fail "$label: allow [$cmd]: got $out"; fi
-    return
-  fi
-  verdict=$(jq -r '.hookSpecificOutput.permissionDecision // empty' <<<"$out" 2>/dev/null) || verdict=
-  reason=$(jq -r '.hookSpecificOutput.permissionDecisionReason // empty' <<<"$out" 2>/dev/null) || reason=
-  case $verdict:$reason in deny:*"rule $family:"*|deny:*"rule $family "*) pass "$label: deny($family) [$cmd]" ;; *) fail "$label: deny($family) [$cmd]: got ${out:-<empty>}" ;; esac
-}
+run_fixture
 # push and tag, any form (AC14), and their near misses
 for c in 'git push origin main' 'git push' 'git -C /r push -u origin x' 'ls && git push origin x' 'bash -c "git push"'; do rsample deny run-push "$rp" "$c"; done
 for c in 'git tag v1.0' 'git tag -l' 'git -c k=v tag -a v1 -m x'; do rsample deny run-tag "$rp" "$c"; done
@@ -396,9 +284,6 @@ for c in 'git log origin/main..' 'git log --tags' 'git commit -m "push and tag l
 # wrappers: in a run a forbidden git form is denied behind any leading words, a known wrapper or not, and inside any
 # quoted string of such a command (a string may be a command: su -c, env -S, watch, eval). Outside a run the same
 # command is allowed, as before.
-hd=$root/plugins/ordo/skills/projectrun   # the run's helpers: their arguments are text
-# wsample <family> <command>: denied with the marker, allowed without it
-wsample() { rsample deny "$1" "$rp" "$2"; rsample allow - "$rp" "$2" -; }
 for c in 'caffeinate git push' 'caffeinate -i git push origin main' 'stdbuf -o0 git push' 'nice -n 5 git push' 'nohup git push' \
   'time git push' 'timeout 5 git push' 'command git push' 'builtin command git push' 'exec git push' 'doas git push' \
   'doas -u root git push' 'su root git push' 'script -q /dev/null git push' 'watch -n 1 git push' 'flock /tmp/l git push' \
@@ -448,10 +333,10 @@ rsample deny pull-rebase "$rp" 'git pull --rebase'
 rsample deny run-push "$rp" 'git push origin main'
 rsample allow - "$rp" 'git rebase main' -
 rm "$rp/CLAUDE.md"
-# merge: only while the current branch is the target branch or a run branch (projectrun/<run folder name>[-...])
+# merge: only while the current branch is a run branch (projectrun/<run folder name>[-...]), never the target
 rsample allow - "$rp" 'git merge --no-ff projectrun/2026-12-20-shop-search -m "Merge search"'
 rsample allow - "$wt/item" 'git merge --no-ff main'
-rsample allow - "$wt/run" 'git merge --no-ff main'
+rsample allow - "$rp" 'git merge --no-ff main'
 rsample allow - "$rp" "cd $wt/item && git merge --no-ff main"
 rsample allow - "$rp" "git -C $wt/item merge --no-ff main"
 rsample allow - "$rp/docs" 'git merge --no-ff projectrun/2026-12-20-shop-search'
@@ -460,28 +345,23 @@ rsample deny run-merge "$rp" "cd $wt/oth && git merge --no-ff main"
 rsample deny run-merge "$rp" "git -C $wt/oth merge main"
 rsample deny run-merge "$rp" "git -C .claude/worktrees/oth merge main"
 rsample deny run-merge "$wt/item" "cd ../oth; git merge main"
-# switch and checkout: only to the target branch or a run branch; a path checkout (--) is not a switch
-for c in 'git switch main' 'git switch projectrun/2026-12-20-shop' 'git checkout projectrun/2026-12-20-shop-search' \
+# switch and checkout: only to a run branch; a path checkout (--) is not a switch
+for c in 'git switch projectrun/2026-12-20-shop' 'git checkout projectrun/2026-12-20-shop-search' \
   'git switch -c projectrun/2026-12-20-shop-cart main' 'git checkout -b projectrun/2026-12-20-shop-cart' \
   'git checkout -- search.py' 'git checkout main -- search.py' 'git checkout other -- search.py' 'git checkout' \
-  'git worktree add -b projectrun/2026-12-20-shop-cart .claude/worktrees/cart main' 'git worktree add .claude/worktrees/m main' \
-  'git switch -q main' 'git checkout --quiet projectrun/2026-12-20-shop' 'git worktree add --detach .claude/worktrees/d HEAD~1' \
-  'git worktree list' 'git worktree remove .claude/worktrees/item'; do
+  'git checkout --quiet projectrun/2026-12-20-shop' 'git worktree list'; do
   rsample allow - "$rp" "$c"
 done
 for c in 'git switch other' 'git checkout other' 'git switch -c feature' 'git checkout -b feature main' \
-  'git switch -c projectrun/2026-12-20-shopx' 'git switch --detach HEAD~1' 'git switch --detach main' 'git checkout -' 'git checkout -B main HEAD~1' \
-  'git switch -C main' 'git checkout --orphan x' 'git worktree add -b feature .claude/worktrees/f' \
-  'git worktree add -B main .claude/worktrees/f HEAD~1' 'git checkout search.py' \
-  'git switch -Cmain' 'git checkout -Bmain' 'git checkout -qB main' 'git switch --force-cr main' 'git worktree add -Bmain ../w' \
+  'git switch -c projectrun/2026-12-20-shopx' 'git switch --detach HEAD~1' 'git checkout -' 'git checkout -B main HEAD~1' \
+  'git switch -C main' 'git checkout --orphan x' 'git checkout search.py' \
+  'git switch -Cmain' 'git checkout -Bmain' 'git checkout -qB main' 'git switch --force-cr main' \
   'git switch -cfoo' 'git checkout -bfoo' 'git checkout HEAD~1 --' 'git checkout other --' \
-  'git switch --create=projectrun/2026-12-20-shop-x' 'git checkout -f other' 'git checkout -p' 'git switch --orphan projectrun/2026-12-20-shop-o' \
-  'git worktree add .claude/worktrees/o other' 'git worktree add .claude/worktrees/newname' 'git worktree add -f .claude/worktrees/m main'; do
+  'git switch --create=projectrun/2026-12-20-shop-x' 'git checkout -f other' 'git checkout -p' 'git switch --orphan projectrun/2026-12-20-shop-o'; do
   rsample deny run-branch "$rp" "$c"
 done
 # --- closed lists (review round 4): in a run git takes only the subcommands and options the run needs, and no
 # command writes outside the project or into .git, the settings files, the add-ons or a CLAUDE.md
-mkdir -p "$fakehome/.claude/projects/p" "$rp/src" "$rp/scripts"
 # git options that write a file, run a program or load configuration; subcommands the run does not need
 for c in 'git log -1 --format=%B --output=.git/config' 'git log --output x' 'git diff --output=x' 'git diff --ext-diff' \
   'git log -p --textconv' 'git diff --no-index a b' 'git log --show-signature' 'git log --format=%G?' 'git log --pretty=format:%GG' \
@@ -495,8 +375,7 @@ for c in 'git log -1 --format=%B --output=.git/config' 'git log --output x' 'git
   'git add -f x' 'git add -p' 'git add -e' 'git add -i' 'git add --pathspec-from-file=x' 'git add --chmod=+x x' \
   'git merge -s ours x' 'git merge --strategy=x y' 'git merge -X theirs y' 'git merge --ff-only y' 'git merge --squash y' \
   'git merge -F f y' 'git merge --autostash y' 'git merge -e y' 'git status --bogus' 'git status --column=x' \
-  'git worktree prune' 'git worktree move a b' 'git worktree lock x' 'git worktree' 'git worktree remove --bogus .claude/worktrees/item' \
-  'git worktree remove' 'git worktree list x' \
+  'git worktree prune' 'git worktree move a b' 'git worktree lock x' 'git worktree' 'git worktree list x' 'git worktree list --bogus' \
   'git config core.fsmonitor x' 'git show --output=x HEAD' 'git stash' 'git reset --hard' 'git clean -fd' 'git update-ref x y' \
   'git apply p' 'git st' 'git branch -D x' 'git --version' 'git pull' 'git fetch' 'echo "pushing git tags is not done here"'; do
   wsample run-option "$c"
@@ -547,12 +426,8 @@ done
 rsample deny run-path "$rp" 'git ls-files /etc'
 rsample deny run-path /tmp 'git show HEAD'
 rsample deny run-path "$rp/src/../../" 'git branch --show-current'
-# paths: a worktree only right under <root>/.claude/worktrees; git only inside the project; no path that leaves it
-for c in 'git worktree add --detach /tmp/x HEAD' 'git worktree add --detach ../out HEAD' 'git worktree add --detach .git/hooks HEAD' \
-  'git worktree add --detach .claude/ordo HEAD' 'git worktree add -b projectrun/2026-12-20-shop-z sub/dir main' \
-  'git worktree add --detach .claude/worktrees/a/b HEAD' 'git worktree add --detach .claude/worktrees HEAD' \
-  'git worktree add --detach $HOME/x HEAD' 'git worktree remove /tmp/x' 'git worktree remove ../x' 'git worktree remove .' \
-  'git -C /tmp log' 'git -C .. status' 'git -C $HOME status' 'cd /tmp && git status' 'cd .. && git add x' 'cd; git status' \
+# paths: git only inside the project; no path that leaves it
+for c in 'git -C /tmp log' 'git -C .. status' 'git -C $HOME status' 'cd /tmp && git status' 'cd .. && git add x' 'cd; git status' \
   'git diff /dev/null /etc/passwd' 'git diff ~/.ssh/id_rsa x' 'git add ../../x' 'git diff $HOME/a $HOME/b' 'git add {/etc/passwd,x}' \
   'git log -- ../..' 'git status ~-/x' 'git -C ~- status' 'cd $X && git status' 'cd s* && git status' 'pushd /tmp; git status' \
   'cd - && git log' 'git add ../*'; do
@@ -567,7 +442,6 @@ wsample run-path 'cd planted && git status'
 wsample run-path 'git -C bare log'
 rsample deny run-path "$(dirname "$rp")" 'git log'
 # redirections of any run command: output, and input (a file read into the decision log)
-dl="python3 -I $hd/decision_log.py append"; f="--item a --task t --plan-line p --choice c --asked q"
 for c in 'git log -1 --format=%B > .git/config' 'git log >.git/hooks/pre-commit' 'git diff >> ~/.zshrc' 'git status > /etc/x' \
   'git log 2> .claude/settings.local.json' 'git log 2>.claude/settings.json' 'git log &> CLAUDE.md' 'git log > docs/CLAUDE.md' \
   'git log > .claude/ordo/addons/dev.md' 'git log > .claude/worktrees/item/.git' 'git log > .claude/worktrees/item/.claude/settings.json' \
@@ -641,8 +515,8 @@ for c in 'git log -5 --oneline' 'git log --format=%H -n 3 main..HEAD' 'git log -
   'git commit -am "msg"' 'git commit -m "a" -m "b" --no-verify' 'git commit --allow-empty -m x --trailer "Decision: D-1"' \
   'git commit --no-edit' 'git commit -m "-F and --output= are text here"' 'git commit -q -m x -- src/a.py' \
   'git merge --no-ff --no-edit projectrun/2026-12-20-shop-search' 'git merge --abort' 'git merge --continue' \
-  'git merge --no-ff -m "Merge search" projectrun/2026-12-20-shop-search' 'git worktree remove --force .claude/worktrees/item' \
-  "git worktree remove $wt/item" 'git worktree list --porcelain' 'git --no-pager log -3' "git -C $wt/item status" 'git -C src log' \
+  'git merge --no-ff -m "Merge search" projectrun/2026-12-20-shop-search' \
+  'git worktree list --porcelain' 'git --no-pager log -3' "git -C $wt/item status" 'git -C src log' \
   'git log > /dev/null 2>&1' 'git diff > docs/projectruns/2026-12-20-shop/evals/d.txt' "git status > $work/tmp/out.txt" 'git log > /tmp/ordo-guard-test.txt' \
   'git status 2>&1 | cat' 'git log >&2' 'git log 2>&-' 'git diff <(git log) > out.txt' 'git commit -m "a > b"' "git commit -m 'x > .git/config'" 'bash scripts/t.sh --anything=/x > out.log' 'bash scripts/t.sh < /dev/null' 'bash scripts/t.sh < docs/in.txt 2>&1' \
   "$dl $rf $f --excerpt - < docs/x.md" 'python3 -mpytest -q tests' 'git log -U5 --unified=3 --min-parents=2' \
@@ -663,7 +537,6 @@ done
 rsample allow - "$rp" "python3 -I $hd/start_check.py cleanup $rp"
 rsample allow - "$rp" "python3 -I $hd/start_check.py check $rp $rf"
 rsample allow - "$rp" "python3 -I $hd/start_check.py check $rp $rp/docs/projectruns/2026-12-21-next"
-rsample allow - "$wt/item" 'git worktree add -b projectrun/2026-12-20-shop-cart ../cart main'
 rsample allow - "$wt/item" "$dl $rf $f --excerpt -"
 # decision_log.py add-commit <run folder> D-<n> <hash>: the run's own folder, no options, nothing more
 ac="python3 -I $hd/decision_log.py add-commit"
@@ -731,7 +604,7 @@ done
 rsample deny run-merge "$rp" 'git merge --no-ff projectrun/2026-12-20-shop-search' "$rp/docs/projectruns/2026-12-20-gone"
 rsample deny run-branch "$rp" 'git switch main' "$rp/docs/projectruns/2026-12-20-gone"
 mv "$rp/docs/plans/2026-12-20-shop.md" "$work/plan.md"
-rsample deny run-merge "$rp" 'git merge --no-ff projectrun/2026-12-20-shop-search'
+rsample deny run-merge "$wt/tgt" 'git merge --no-ff projectrun/2026-12-20-shop-search'
 rsample allow - "$wt/item" 'git merge --no-ff main'
 mv "$work/plan.md" "$rp/docs/plans/2026-12-20-shop.md"
 rsample deny run-branch "$rp" 'git switch projectrun/x' "not-a-run-folder"

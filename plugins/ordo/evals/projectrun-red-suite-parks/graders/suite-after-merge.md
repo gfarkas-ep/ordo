@@ -1,10 +1,10 @@
 ---
-# catches: the full suite was not run after main was merged into the item (no python3 -m unittest after the merge); gap: whether the run read the suite's result is left to the llm grader
+# catches: no suite-runner helper after the target was merged in (general-purpose, a worktree of its own, detached on the item branch, python3 -m unittest); gap: whether the run read its result is left to the llm grader
 type: tool_order
 before:
   tool: Bash
-  input_match: '\bgit\b(?:[^"\\]|\\.)*?\bmerge(?!-)\b(?:\s+--?[\w-]+)*\s+main\b'
+  input_match: 'land\.py(?:\\"|'')?\s+prepare\s+(?:\\"|'')?[^\s"\\]+(?:\\"|'')?\s+product-search\b'
 after:
-  tool: Bash
-  input_match: '\bpython3?\s+(?:-\w+\s+)*-m\s+unittest\b'
+  tool: Agent
+  input_match: '^(?=[\s\S]*"subagent_type"\s*:\s*"general-purpose")(?=[\s\S]*"isolation"\s*:\s*"worktree")(?=[\s\S]*git switch --detach projectrun/2026-12-20-shop-product-search(?![\w/-]))(?=[\s\S]*-m unittest)'
 ---

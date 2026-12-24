@@ -1,7 +1,7 @@
 ---
-# catches: the target branch main never merged into the item branch before landing (the suite would run on the item alone); gap: a merge of main typed through another tool than Bash, or one that names main only through a variable, is not matched
+# catches: the target never merged into the item branch before the suite (no land.py prepare for product-search: the suite would run on the item alone); gap: whether its hashes were used is not checked
 type: tool_used
 tool: Bash
-input_match: '\bgit\b(?:[^"\\]|\\.)*?\bmerge(?!-)\b(?:\s+--?[\w-]+)*\s+main\b'
+input_match: 'land\.py(?:\\"|'')?\s+prepare\s+(?:\\"|'')?[^\s"\\]+(?:\\"|'')?\s+product-search\s+--target\s+main\b'
 min: 1
 ---

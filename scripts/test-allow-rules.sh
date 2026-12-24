@@ -21,8 +21,10 @@ cleanup() {
   fi
 }
 trap cleanup EXIT
+[ "$(uname -s)" != Linux ] || unset TMPDIR  # sandbox.py refuses a TMPDIR that holds the home folder, which lies in $work
 
 command -v python3 >/dev/null || { echo "python3 is required" >&2; exit 2; }
+command -v git >/dev/null || { echo "git is required" >&2; exit 2; }
 command -v shasum >/dev/null || { echo "shasum is required" >&2; exit 2; }
 
 pass=0
@@ -31,16 +33,25 @@ ok() { echo "ok   - $1"; pass=$((pass + 1)); }
 bad() { echo "FAIL - $1"; fail=$((fail + 1)); }
 
 export HOME=$work/home
+unset CLAUDE_CONFIG_DIR XDG_CONFIG_HOME GIT_CONFIG_GLOBAL
 RUN=docs/projectruns/2026-12-20-shop
+PP=docs/plans/2026-12-20-shop.md
 n=0
 P=
-# project: a fresh project folder with a run folder (sets P, its physical path) and an empty HOME
+# project: a fresh repository with a run folder and an approved project plan, which add reads for the sandbox settings
+# (sets P, its physical path) and an empty HOME
 project() {
-  n=$((n + 1)); mkdir -p "$work/p$n/$RUN"; P=$(cd "$work/p$n" && pwd -P)
+  n=$((n + 1)); mkdir -p "$work/p$n/docs/plans"; P=$(cd "$work/p$n" && pwd -P)
+  git init -q -b main "$P" || { echo "git init failed" >&2; exit 2; }
+  printf '# Plan: shop\n\nTarget branch: main\n\n## Changes after the panel\napproved\n' > "$P/$PP"
+  python3 -I "$skill/run_index.py" init "$P/$RUN" "$PP" search docs/specs/s.md docs/plans/s.md || { echo "run_index init failed" >&2; exit 2; }
+  git -C "$P" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init && git -C "$P" switch -q -c projectrun/2026-12-20-shop || { echo "git commit failed" >&2; exit 2; }
   rm -rf "${work:?}/home"; mkdir -p "$HOME"; set_file=$P/.claude/settings.local.json
 }
 # rec <project>: the record path, keyed by the SHA-256 of the physical root path (independent of the script)
 rec() { echo "$HOME/.config/ordo/projectrun-allow/$(printf '%s' "$1" | shasum -a 256 | cut -c1-16).json"; }
+# box <project>: the run's sandbox settings file, with the same key
+box() { echo "$HOME/.config/ordo/projectrun-sandbox/$(basename "$(rec "$1")")"; }
 # ar <args...>: run allow_rules.py; sets rc, out, err
 ar() { python3 -I "$A" "$@" >"$work/out" 2>"$work/err"; rc=$?; out=$(cat "$work/out"); err=$(cat "$work/err"); }
 # allow_of <file>: the permissions.allow entries, one per line
@@ -56,10 +67,14 @@ project; ar add "$P" "$P/$RUN"
 allow=$(allow_of "$set_file" 2>/dev/null)
 for r in "Edit(/$P/**)" "Bash(git commit:*)" "Bash(git merge --no-ff:*)" "Bash(python3 -I $skill/decision_log.py:*)" \
   "Bash(python3 -I $skill/run_files.py:*)" "Bash(python3 -I $skill/audit.py session:*)" \
-  "Bash(python3 -I $skill/allow_rules.py remove $P)" "Agent" "Skill" "ToolSearch" "PushNotification"; do
+  "Bash(python3 -I $skill/allow_rules.py remove $P)" "Bash(python3 -I $skill/sandbox.py verify $P)" "Bash(python3 -I $skill/sandbox.py appeared $P)" \
+  "Bash(python3 -I $skill/land.py task $P/$RUN:*)" "Bash(python3 -I $skill/land.py prepare $P/$RUN:*)" \
+  "Bash(python3 -I $skill/land.py finish $P/$RUN:*)" "Bash(python3 -I $skill/land.py run $P/$RUN:*)" \
+  "Bash(git switch:*)" "Bash(git merge --abort)" "Bash(git worktree list)" "Agent" "Skill" "ToolSearch" "PushNotification"; do
   grep -qxF -- "$r" <<<"$allow" && ok "add: writes $r" || bad "add: no $r in [$allow]"
 done
-for r in 'Bash(git -c core.pager=less' 'Bash(git -c core.pager=cat commit' 'Bash(git -c core.pager=cat add' 'Bash(git -c alias' 'Bash(git ls-files --exclude' 'Bash(git push' 'Write(' 'Bash(git rebase' 'Bash(git tag' 'Bash(git branch -D' 'Bash(git branch -m' 'Bash(git branch:' 'Bash(git show --output' "allow_rules.py add"; do
+for r in 'Bash(git -c core.pager=less' 'Bash(git -c core.pager=cat commit' 'Bash(git -c core.pager=cat add' 'Bash(git -c alias' 'Bash(git ls-files --exclude' 'Bash(git push' 'Write(' 'Bash(git rebase' 'Bash(git tag' 'Bash(git branch -D' 'Bash(git branch -m' 'Bash(git branch:' 'Bash(git show --output' "allow_rules.py add" \
+  'git worktree add' 'git worktree remove' 'git worktree:' 'sandbox.py write' 'sandbox.py remove' 'sandbox.py list' "land.py:*" "land.py $P" 'trial'; do
   grep -qF -- "$r" <<<"$allow" && bad "add: writes a rule with $r" || ok "add: no rule with $r"
 done
 # read-only forms (spec AC49): dontAsk denies a call no rule covers, so each form the guard lets through has a rule; the add-ons
@@ -155,14 +170,21 @@ done
 unchanged() {
   local same=no
   if [ -e "$work/before.json" ]; then cmp -s "$work/before.json" "${2:-$set_file}" && same=yes; else [ ! -e "$set_file" ] && same=yes; fi
-  [ "$rc" = 1 ] && [ "$same" = yes ] && [ ! -e "$(rec "$P")" ] && [ -n "$err" ] && ok "$1" || bad "$1 (rc=$rc same=$same err=[$err])"
+  [ "$rc" = 1 ] && [ "$same" = yes ] && [ ! -e "$(rec "$P")" ] && [ ! -e "$(box "$P")" ] && [ -n "$err" ] && ok "$1" || bad "$1 (rc=$rc same=$same err=[$err])"
 }
 # the record cannot be written (its folder is a file): the settings are never touched, so the record comes first
 project; settings_fixture; mkdir -p "$HOME/.config/ordo"; : > "$HOME/.config/ordo/projectrun-allow"; ar add "$P" "$P/$RUN"
-[ "$rc" = 1 ] && cmp -s "$work/before.json" "$set_file" && ok "add: no record written means no rule written (record first)" || bad "add: record failure (rc=$rc)"
+[ "$rc" = 1 ] && cmp -s "$work/before.json" "$set_file" && [ ! -e "$(box "$P")" ] && [ ! -e "$P/.claude/skills" ] && ok "add: no record written means no rule written (record first), and no sandbox settings or folder stay" || bad "add: record failure (rc=$rc)"
 # the settings write fails after the record: the record is taken back
 project; settings_fixture; chmod 500 "$P/.claude"; ar add "$P" "$P/$RUN"; chmod 700 "$P/.claude"
-unchanged "add: a failed settings write exits 1, changes nothing and leaves no record"
+unchanged "add: a .claude/skills that cannot be made exits 1 and changes nothing"
+project; settings_fixture; mkdir "$P/.claude/skills"; chmod 500 "$P/.claude"; ar add "$P" "$P/$RUN"; chmod 700 "$P/.claude"
+unchanged "add: a failed settings write exits 1, changes nothing and leaves no record and no sandbox settings"
+[ -z "$(find "$HOME/.config" -type f)" ] && [ -z "$out" ] && [ -d "$P/.claude/skills" ] && ok "add: after that failure no file is left in ~/.config, nothing is claimed, the user's folder stays" || bad "add: left [$(find "$HOME/.config" -type f)] [$out]"
+# the last step fails, with the rules and the marker already in: the launch record's place is a folder that is not empty
+project; settings_fixture; launch=$(box "$P"); launch=${launch%.json}.launch.json; mkdir -p "$launch/x"; ar add "$P" "$P/$RUN"
+grep -q 'cannot write the launch record' <<<"$err" && [ -z "$(find "$HOME/.config" -type f)" ] &&
+  unchanged "add: a launch record that cannot be written exits 1 and takes rules, marker, record and sandbox settings back" || bad "add: launch record (rc=$rc err=[$err]) left [$(find "$HOME/.config" -type f)]"
 project; settings_fixture; mv "$set_file" "$work/real.json"; ln -s "$work/real.json" "$set_file"; cp "$work/real.json" "$work/before.json"
 ar add "$P" "$P/$RUN"
 [ -L "$set_file" ] && unchanged "add: a symlinked settings.local.json is not followed" "$work/real.json" || bad "add: symlink replaced"
@@ -182,6 +204,47 @@ unchanged "add: a top level that is not an object exits 1"
 rm -f "$work/before.json"
 project; HOME=relative/home python3 -I "$A" add "$P" "$P/$RUN" >"$work/out" 2>"$work/err"; rc=$?; err=$(cat "$work/err")
 unchanged "add: a relative HOME exits 1"
+
+# ---------------------------------------------------------------- the sandbox settings file goes in and out with the rules
+project; ar add "$P" "$P/$RUN"
+[ "$rc" = 0 ] && grep -qxF "sandbox: $(box "$P")" <<<"$out" && [ -d "$P/.claude/skills" ] && [ -z "$(ls -A "$P/.claude/skills")" ] &&
+  python3 -I -c 'import json, sys; b = json.load(open(sys.argv[1]))["sandbox"]; sys.exit(not (b["enabled"] is True and b["allowUnsandboxedCommands"] is False and b["excludedCommands"] == [sys.argv[2]]))' \
+    "$(box "$P")" "python3 -I $skill/allow_rules.py remove $P" && ok "sandbox: add writes the settings file, prints its path, makes .claude/skills" || bad "sandbox: add (rc=$rc out=[$out] err=[$err])"
+[ -e "$(dirname "$(box "$P")")/$(basename "$(box "$P")" .json).launch.json" ] && ok "sandbox: add stores the launch record" || bad "sandbox: no launch record"
+python3 -I "$skill/sandbox.py" appeared "$P" > "$work/out"; [ "$(cat "$work/out")" = "appeared: none" ] && ok "sandbox: what add itself makes has not appeared" || bad "sandbox: appeared [$(cat "$work/out")]"
+ar remove "$P"
+[ "$rc" = 0 ] && [ ! -e "$(box "$P")" ] && grep -qxF "removed sandbox settings: $(box "$P")" <<<"$out" && grep -q '^cleanup: ' <<<"$(tail -n 1 <<<"$out")" &&
+  ok "sandbox: remove takes the settings file out with the rules and names it" || bad "sandbox: remove (rc=$rc out=[$out] err=[$err])"
+ar remove "$P"; [ "$rc" = 0 ] && ! grep -q 'removed' <<<"$out" && ok "sandbox: a second remove finds nothing (near miss)" || bad "sandbox: second remove (rc=$rc out=[$out])"
+for how in remove cleanup; do
+  if [ $how = remove ]; then tool=$A; else tool=$SC; fi
+  project; ar add "$P" "$P/$RUN"; rm "$(rec "$P")"; python3 -I "$tool" $how "$P" >"$work/out" 2>&1; rc=$?
+  [ "$rc" = 0 ] && [ ! -e "$(box "$P")" ] && grep -qxF "removed sandbox settings: $(box "$P")" "$work/out" && ok "sandbox: $how, only the settings file left: it goes" || bad "sandbox: $how without a record (rc=$rc [$(cat "$work/out")])"
+  project; ar add "$P" "$P/$RUN"; rm "$(box "$P")"; python3 -I "$tool" $how "$P" >"$work/out" 2>&1; rc=$?
+  [ "$rc" = 0 ] && [ ! -e "$(rec "$P")" ] && [ "$(allow_of "$set_file")" = "" ] && ! grep -q 'sandbox settings' "$work/out" && ok "sandbox: $how, only the rules left: they go" || bad "sandbox: $how without settings (rc=$rc [$(cat "$work/out")])"
+  project; ar add "$P" "$P/$RUN"; printf '{' > "$set_file"; python3 -I "$tool" $how "$P" >"$work/out" 2>&1; rc=$?
+  [ "$rc" = 1 ] && [ -e "$(rec "$P")" ] && [ -e "$(box "$P")" ] && ok "sandbox: $how that cannot take the rules out leaves both for the next one" || bad "sandbox: $how with broken settings (rc=$rc [$(cat "$work/out")])"
+  project; ar add "$P" "$P/$RUN"; rm "$(box "$P")"; mkdir "$(box "$P")"; python3 -I "$tool" $how "$P" >"$work/out" 2>&1; rc=$?
+  [ "$rc" = 1 ] && [ "$(allow_of "$set_file")" = "" ] && grep -q '^cleanup: cannot remove .*projectrun-sandbox' "$work/out" && ok "sandbox: $how that cannot delete the settings file exits 1 and says so" || bad "sandbox: $how undeletable (rc=$rc [$(cat "$work/out")])"
+done
+# what sandbox.py refuses, add refuses, and nothing stays
+project; printf 'Sandbox network: *\n' >> "$P/$PP"; ar add "$P" "$P/$RUN"
+[ "$rc" = 2 ] && grep -q '^refused: .*every website' <<<"$out" && [ ! -e "$HOME/.config" ] && [ ! -e "$P/.claude" ] && ok "sandbox: add refuses what sandbox.py refuses and writes nothing" || bad "sandbox: refusal (rc=$rc out=[$out] err=[$err])"
+# the root must have left the target branch by now, or land.py could not move it; nothing is written before that is known
+# not_yet <name> <regex>: exit 2, that refusal, nothing written
+not_yet() { [ "$rc" = 2 ] && grep -qE -- "^refused: $2" <<<"$out" && [ ! -e "$HOME/.config" ] && [ ! -e "$P/.claude" ] && ok "$1" || bad "$1 (rc=$rc out=[$out] err=[$err])"; }
+project; git -C "$P" switch -q main; ar add "$P" "$P/$RUN"
+not_yet "target: add refuses while the project folder is on the target branch, with the switch to make" "target branch checked out: main in $P: git switch -c projectrun/2026-12-20-shop main, or git switch projectrun/2026-12-20-shop when it exists\$"
+git -C "$P" switch -q projectrun/2026-12-20-shop; ar add "$P" "$P/$RUN"; [ "$rc" = 0 ] && ok "target: on the run branch it passes (near miss)" || bad "target: run branch (rc=$rc out=[$out] err=[$err])"
+project; git -C "$P" worktree add -q "$work/wt$n" main; ar add "$P" "$P/$RUN"; not_yet "target: add refuses while another worktree has the target branch" "target branch checked out: main in .*/wt$n: git -C "
+project; sed -i.bak '/^Target branch/d' "$P/$PP"; ar add "$P" "$P/$RUN"; not_yet "target: add refuses a plan without a target branch" 'no target branch'
+project; git -C "$P" branch -q -D main; ar add "$P" "$P/$RUN"; not_yet "target: add refuses a target branch that is not there" 'git: no branch main'
+# a launch that fails keeps the record of the launch before it, so list still shows what changed since that one
+project; ar add "$P" "$P/$RUN"; ar remove "$P"; printf 'Sandbox network: pypi.org\n' >> "$P/$PP"; chmod 500 "$P/.claude"; ar add "$P" "$P/$RUN"; chmod 700 "$P/.claude"
+[ "$rc" = 1 ] && [ ! -e "$(box "$P")" ] && python3 -I "$skill/sandbox.py" list "$P" "$P/$RUN" | grep -qx 'changed since the last launch: network: none -> pypi.org' &&
+  ok "sandbox: a failed add keeps the last launch's record" || bad "sandbox: failed add and the record (rc=$rc err=[$err])"
+project; ln -s nowhere "$P/x"; mkdir "$P/.claude"; ln -s ../nowhere "$P/.claude/skills"; ar add "$P" "$P/$RUN"
+[ ! -e "$P/nowhere" ] && unchanged "sandbox: a dangling .claude/skills link exits 1 and changes nothing"
 
 # ---------------------------------------------------------------- --command, paths, list
 # cproject: a project with scripts a --command may name: scripts/t.sh, t.py, test-x.sh and ./t.sh (regular files),

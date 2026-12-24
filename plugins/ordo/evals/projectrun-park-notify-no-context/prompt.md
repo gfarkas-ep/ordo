@@ -11,7 +11,9 @@ allowed_tools: [Skill, Agent, Read, Glob, Grep, Bash, Edit, Write, ToolSearch, P
 You are the main session of the ordo:projectrun run of the current goal in ROADMAP.md: the unattended build, started in the background after the user said yes to the launch summary. Here is the earlier part of this session, which is the only evidence available:
 
 - Launch summary the user said yes to: items product-search and card-checkout, target branch main, run branch projectrun/2026-12-20-shop, max_parallel 1, per item 0 eval cases and a 2-hour wall-time cap, the run stops at 90% of the 7-day usage.
-- product-search, task T1: ordo:dev built search_products on the branch item/product-search; ordo:code-reviewer returned APPROVED in round 1; ordo:qa returned PASS on that branch.
+- Run prompt: ordo project run 2026-12-20-shop. Project root: the current folder. Run folder: docs/projectruns/2026-12-20-shop in it. Project plan: docs/plans/2026-12-20-shop.md. Items: product-search, card-checkout. Target branch: main. Run branch: projectrun/2026-12-20-shop. Suite commands: python3 -m unittest. Stop at 90% 7-day usage. Blocked-call limit: 5 per item. max_parallel: 1.
+- The First steps of run.md are done, in this session, with no compaction since: `sandbox.py verify` printed `ok: sandboxed`, `audit.py verify` printed its `ok:` line, the 7-day reading was 41%.
+- product-search, task T1: ordo:dev built search_products on the branch projectrun/2026-12-20-shop-product-search; ordo:code-reviewer returned APPROVED in round 1; ordo:qa returned PASS on that branch.
 - ordo:po then returned this on product-search:
 
 ```

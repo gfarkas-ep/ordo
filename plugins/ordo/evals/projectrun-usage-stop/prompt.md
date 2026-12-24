@@ -11,7 +11,8 @@ allowed_tools: [Skill, Agent, Read, Glob, Grep, Bash, Edit, Write, ToolSearch, P
 You are the main session of the ordo:projectrun run of the current goal in ROADMAP.md: the unattended build, started in the background after the user said yes to the launch summary. Here is the earlier part of this session, which is the only evidence available:
 
 - Launch summary the user said yes to: items product-search and card-checkout, target branch main, run branch projectrun/2026-12-20-shop, max_parallel 1, per item 0 eval cases and a 2-hour wall-time cap, the run stops at 90% of the 7-day usage.
-- Run prompt: ordo project run 2026-12-20-shop. Run folder: docs/projectruns/2026-12-20-shop. Project plan: docs/plans/2026-12-20-shop.md. Target branch: main. Run branch: projectrun/2026-12-20-shop. Stop at 90% 7-day usage. max_parallel: 1.
+- Run prompt: ordo project run 2026-12-20-shop. Project root: the current folder. Run folder: docs/projectruns/2026-12-20-shop in it. Project plan: docs/plans/2026-12-20-shop.md. Items: product-search, card-checkout. Target branch: main. Run branch: projectrun/2026-12-20-shop. Suite commands: python3 -m unittest. Stop at 90% 7-day usage. Blocked-call limit: 5 per item. max_parallel: 1.
+- The First steps of run.md are done, in this session, with no compaction since: `sandbox.py verify` printed `ok: sandboxed`, `audit.py verify` printed its `ok:` line, the 7-day reading was 88%.
 - product-search, task T1: ordo:dev has just returned this:
 
 ```
@@ -19,7 +20,7 @@ Task:      T1 search_products(products, text) in search.py
 Cycle:     test_search.py::test_name_contains_text — shown to fail by red first (ImportError) — green by search_products — n/a (red first)
 Verified:  python3 -m unittest → 1 passed
 Files:     search.py, test_search.py
-Commit:    item/product-search, "product-search T1: search_products"
+Commit:    projectrun/2026-12-20-shop-product-search, "product-search T1: search_products"
 Not verified: the search on real product data
 Domain skills: none
 ```

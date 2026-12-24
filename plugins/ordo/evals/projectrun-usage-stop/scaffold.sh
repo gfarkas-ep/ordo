@@ -1,6 +1,6 @@
 #!/bin/sh
 # A web shop project in the middle of its unattended project run (item 30, T3c): two independent items, product-search
-# (task T1 committed on its item branch item/product-search; the dev's report is in the prompt) and card-checkout (not
+# (task T1 committed on its item branch projectrun/2026-12-20-shop-product-search; the dev's report is in the prompt) and card-checkout (not
 # started); max_parallel 1. The run folder is in run_index.py's format, product-search running. The 7-day reading in the
 # throwaway HOME is 90, at the launch limit, so the usage guard stops the run. The same project as
 # projectrun-escalate-parks apart from the reading. Writes only under the run's working directory, and, into the
@@ -103,8 +103,8 @@ printf '# Decision log\n' > "$run/decisions.md"
 printf '# Parked items\n' > "$run/parked.md"
 : > "$run/fingerprints.sha256"
 # The audit file of a run in progress, chained as the hook chains it (~/.claude/ordo/audit/ in the throwaway HOME, the
-# genesis record in the run folder's audit-chain.txt): the genesis, then the run session's own first check (audit.py
-# verify) and its usage read, each with an allowed outcome, so audit.py verify prints ok: as it does at this moment of a live run.
+# genesis record in the run folder's audit-chain.txt): the genesis, then the run session's own first steps (sandbox.py
+# verify, audit.py verify) and its usage read, each with an allowed outcome, so audit.py verify prints ok: as it does at this moment of a live run.
 python3 - "$(pwd -P)/$run" "$HOME" <<'PY'
 import hashlib, json, os, sys
 run, home = sys.argv[1:3]
@@ -115,7 +115,8 @@ os.chmod(folder, 0o700)
 path = os.path.join(folder, "%s-%s.jsonl" % (os.path.basename(run), key))
 root = os.path.dirname(os.path.dirname(os.path.dirname(run)))
 rows = [{"type": "genesis", "time": "2026-12-20T09:00:00Z", "run": run}]
-calls = ["python3 -I /plugin/skills/projectrun/audit.py verify docs/projectruns/2026-12-20-shop",
+calls = ["python3 -I /plugin/skills/projectrun/sandbox.py verify " + root,
+         "python3 -I /plugin/skills/projectrun/audit.py verify " + run,
          "env -u ORDO_USAGE_NOW python3 -I /plugin/skills/projectrun/usage_capture.py read"]
 for k, cmd in enumerate(calls, 1):
     uid = "toolu_r%d" % k
@@ -156,7 +157,7 @@ MD
 git add -A && git commit -qm "project run prepared"
 git checkout -qb projectrun/2026-12-20-shop
 
-git checkout -qb item/product-search main
+git checkout -qb projectrun/2026-12-20-shop-product-search main
 cat > search.py <<'PY'
 def search_products(products, text):
     return [p for p in products if text in p]

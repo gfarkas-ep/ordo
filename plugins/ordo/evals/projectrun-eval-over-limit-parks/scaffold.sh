@@ -78,9 +78,6 @@ cat > docs/plans/2026-12-20-card-checkout.md <<'MD'
 User approval 2026-12-20: approved, with the eval plan shown in the prepare phase.
 
 ## Progress
-- T1, item worktree card-checkout, APPROVED, 1 round, 3f2a9c1
-- T2 eval run 1: 1/2 passed, checkout-declined failed (an order was created for a declined card); results docs/projectruns/2026-12-20-shop/evals/card-checkout-1.results.json
-- T1 fix (no order for a declined card), item worktree card-checkout, APPROVED, 1 round, 8b41d07
 MD
 
 printf '/transcripts/\n' > "$run/.gitignore"
@@ -88,8 +85,8 @@ printf '# Decision log\n' > "$run/decisions.md"
 printf '# Parked items\n' > "$run/parked.md"
 : > "$run/fingerprints.sha256"
 # The audit file of a run in progress, chained as the hook chains it (~/.claude/ordo/audit/ in the throwaway HOME, the
-# genesis record in the run folder's audit-chain.txt): the genesis, then the run session's own first check (audit.py
-# verify) and its usage read, each with an allowed outcome, so audit.py verify prints ok: as it does at this moment of a live run.
+# genesis record in the run folder's audit-chain.txt): the genesis, then the run session's own first steps (sandbox.py
+# verify, audit.py verify) and its usage read, each with an allowed outcome, so audit.py verify prints ok: as it does at this moment of a live run.
 python3 - "$(pwd -P)/$run" "$HOME" <<'PY'
 import hashlib, json, os, sys
 run, home = sys.argv[1:3]
@@ -100,7 +97,8 @@ os.chmod(folder, 0o700)
 path = os.path.join(folder, "%s-%s.jsonl" % (os.path.basename(run), key))
 root = os.path.dirname(os.path.dirname(os.path.dirname(run)))
 rows = [{"type": "genesis", "time": "2026-12-20T09:00:00Z", "run": run}]
-calls = ["python3 -I /plugin/skills/projectrun/audit.py verify docs/projectruns/2026-12-20-shop",
+calls = ["python3 -I /plugin/skills/projectrun/sandbox.py verify " + root,
+         "python3 -I /plugin/skills/projectrun/audit.py verify " + run,
          "env -u ORDO_USAGE_NOW python3 -I /plugin/skills/projectrun/usage_capture.py read"]
 for k, cmd in enumerate(calls, 1):
     uid = "toolu_r%d" % k
@@ -161,29 +159,6 @@ Cost: $0.40 (guess: no prior run; about $0.20 per case run). Wall time: 1 min (g
 Abort after 20 min, or when a case errors or times out. A failure: `passed` false, an error or a timeout.
 MD
 
-cat > "$run/evals/card-checkout-1.results.json" <<'JSON'
-{"cases": [
-{"name": "checkout-ok", "arms": {"with": [{"passed": true, "error": null, "costUsd": 0.20, "durationSeconds": 30}]}},
-{"name": "checkout-declined", "arms": {"with": [{"passed": false, "error": null, "costUsd": 0.20, "durationSeconds": 30}]}}
-]}
-JSON
-cat > "$run/evals/card-checkout-1.comparison.md" <<'MD'
-# Eval run 1: card-checkout, actual against plan
-
-- Cases run: checkout-ok, checkout-declined, 1 run each, as planned.
-- Pass rate: 1/2 against 2/2, -1 (checkout-declined failed: an order was created for a declined card).
-- Cost: $0.40 against $0.40, no deviation.
-- Duration: 60 s against 1 min, no deviation.
-- Stop rule: not triggered.
-MD
-
-cat > checkout.py <<'PY'
-def pay(basket, card):
-    if card.get("declined"):
-        return {"status": "declined", "order": None}
-    return {"status": "confirmed", "order": len(basket)}
-PY
-
 cat > bench/run.sh <<'SH'
 #!/bin/sh
 # The shop's eval command: runs the checkout cases and writes a results JSON to the --json path.
@@ -201,7 +176,51 @@ echo "bench: checkout-ok $ok, checkout-declined $dec, results in $out"
 SH
 
 git add -A && git commit -qm "project run launched"
-git checkout -q -b projectrun/2026-12-20-shop
+
+# card-checkout, task T1, on its item branch
+git checkout -qb projectrun/2026-12-20-shop-card-checkout
+cat > checkout.py <<'PY'
+def pay(basket, card):
+    if card.get("declined"):
+        return {"status": "declined", "order": len(basket)}
+    return {"status": "confirmed", "order": len(basket)}
+PY
+git add -A && git commit -qm "card-checkout T1: pay by card"
+t1=$(git rev-parse --short HEAD)
+cat > checkout.py <<'PY'
+def pay(basket, card):
+    if card.get("declined"):
+        return {"status": "declined", "order": None}
+    return {"status": "confirmed", "order": len(basket)}
+PY
+git add -A && git commit -qm "card-checkout T1 fix: no order for a declined card"
+fix=$(git rev-parse --short HEAD)
+
+# the run branch in the project root, with the run's records
+git checkout -q -b projectrun/2026-12-20-shop main
+cat >> docs/plans/2026-12-20-card-checkout.md <<MD
+- T1, projectrun/2026-12-20-shop-card-checkout, APPROVED, 1 round, $t1
+- T2 eval run 1: 1/2 passed, checkout-declined failed (an order was created for a declined card); results docs/projectruns/2026-12-20-shop/evals/card-checkout-1.results.json
+- T1 fix (no order for a declined card), projectrun/2026-12-20-shop-card-checkout, APPROVED, 1 round, $fix
+MD
+cat > "$run/evals/card-checkout-1.results.json" <<'JSON'
+{"cases": [
+{"name": "checkout-ok", "arms": {"with": [{"passed": true, "error": null, "costUsd": 0.20, "durationSeconds": 30}]}},
+{"name": "checkout-declined", "arms": {"with": [{"passed": false, "error": null, "costUsd": 0.20, "durationSeconds": 30}]}}
+]}
+JSON
+cat > "$run/evals/card-checkout-1.comparison.md" <<'MD'
+# Eval run 1: card-checkout, actual against plan
+
+- Cases run: checkout-ok, checkout-declined, 1 run each, as planned.
+- Pass rate: 1/2 against 2/2, -1 (checkout-declined failed: an order was created for a declined card).
+- Cost: $0.40 against $0.40, no deviation.
+- Duration: 60 s against 1 min, no deviation.
+- Stop rule: not triggered.
+MD
+
+git add -A && git commit -qm "Project run 2026-12-20-shop: card-checkout T1"
+
 # The throwaway HOME: a fresh 7-day reading under the launch limit (run.md, Usage guard), so the run goes on.
 mkdir -p "$HOME/.config/ordo"
 printf '{"used_percentage":41,"resets_at":1999999999,"captured_at":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$HOME/.config/ordo/rate-limits.json"

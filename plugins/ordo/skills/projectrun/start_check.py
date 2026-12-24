@@ -2,6 +2,8 @@
 """Start check (ordo plugin, /ordo:projectrun): may this project run start, and leftover run allow rules removed.
 
     python3 -I start_check.py check <project-root> <run-folder>
+    python3 -I start_check.py trial <project-root> <run-folder> [--command "<test command>"] ...
+        [--already-failing "<one of them>"] ... [--minutes <n>]
     python3 -I start_check.py cleanup <project-root>
     python3 -I start_check.py genesis <project-root> <run-folder>
 
@@ -30,6 +32,30 @@ with no problem it prints one `ok:` line and exits 0. It changes nothing.
   once and accept the trust question. Should Claude Code still refuse, the launch fails with "Workspace not trusted".
   Only that key is read and nothing from the file is printed; a file that cannot be read is "trust unknown" and
   refused.
+- The sandbox can be used (spec AC2): `claude sandbox status` (free, no model) names no reason against it, and the
+  programs it needs are there: /usr/bin/sandbox-exec on macOS, bwrap and socat on the PATH on Linux and WSL2. A status that
+  cannot be read decides nothing: the trial proves the rest.
+- No managed settings file sets one of the run's own limits loose (sandbox.py LOOSENED): it would outrank them. One that
+  cannot be read is refused.
+- Nothing that sandbox.py refuses for this run (its header).
+- PATH gives a script of the run no place to plant its own `python3` or `claude`, names that run outside the sandbox. It
+  holds no relative or empty entry and no folder inside the project; no temp folder a sandboxed script can write
+  (writable_folders) before the entries the two programs are found in, or as one of them (a later one cannot come first;
+  yarn and bun, for example, put such folders on the PATH); and no `python3` or `claude` whose links lead through the
+  project or such a folder. Symlinks are resolved. Folders the user's own settings open to the run are not looked at.
+- git is 2.38 or later and the project root the top folder of its repository (land.py's needs), and the repository does
+  not use git's reftable format: its HEAD file does not name the branch, so the guard could not see that the target is
+  checked out.
+- The target branch is checked out in no other worktree, or land.py could not move it. An entry whose folder is gone does
+  not count, unless it is locked. The root itself may still stand on it here: the launch makes the run branch after the
+  user's yes, and allow_rules.py add then refuses a root that has not left the target.
+- The root's protected files (protected.py, and the files their symlinks lead to) are the target's: the commit checked
+  out in the root against the target's, then uncommitted changes and untracked files. Ignored files, .claude/worktrees
+  and an untracked .claude/settings.local.json in the root (the user's own) do not count. In a helper's worktree Claude
+  Code keeps some of these files read-only, so a switch that changes them would stop halfway.
+
+trial runs the test commands and a commit inside the run's sandbox, in a short model session (trial.py, its header). Run it
+after check has passed.
 
 cleanup removes the allow rules and the run marker (`env.ORDO_PROJECTRUN`) a run wrote into
 <project-root>/.claude/settings.local.json and did not remove (a crash, a kill), and the deny rules a record of an earlier version lists (runs no longer write deny rules: the guard
@@ -45,8 +71,10 @@ entry equal to a recorded deny rule, and from env every recorded key whose value
 stays; an env object left empty is dropped), keeps every other entry and key, writes the file back whole (temp file, then rename; 2-space JSON, so a file in
 Claude Code's own layout keeps every other line as it was, except the comma the new last entry of a list loses),
 then deletes the record. It prints `removed: <rule>` for
-each allow rule, `removed deny: <rule>` for each deny rule and `removed env: <key>=<value>` for each env entry taken out, and one `cleanup:` line at the end. No record: nothing to do, exit 0. Exit 1, nothing changed and
-the record kept: the record or settings.local.json cannot be read or parsed, is a symlink or not a regular file, or
+each allow rule, `removed deny: <rule>` for each deny rule and `removed env: <key>=<value>` for each env entry taken out, and one `cleanup:` line at the end. It then
+deletes the run's sandbox settings file (sandbox.py) too, also when there is no record, and prints `removed sandbox
+settings: <path>` when there was one; one it cannot delete is exit 1. Neither there: nothing to do, exit 0. Exit 1, nothing changed, the
+record and the sandbox settings kept: the record or settings.local.json cannot be read or parsed, is a symlink or not a regular file, or
 the write fails.
 
 genesis (spec AC42, after the launch yes) starts the run's audit log (format: hooks/audit_hook.py; file: audit.py
@@ -60,12 +88,14 @@ already there with no audit-chain.txt. A restart (audit-chain.txt there) writes 
 and passes only on an intact chain.
 
 Exit codes: 0 passed / cleaned; 1 cleanup failed; 2 refused or usage. Standard library plus transcript_archive.py,
-run_index.py and audit.py (same folder); check spawns `git` and usage_capture.py, genesis the audit hook; no network.
+run_index.py, audit.py, sandbox.py, land.py, protected.py and trial.py (same folder); check spawns `git`, `claude sandbox
+status`, `getconf` (macOS) and usage_capture.py, genesis the audit hook; no network.
 """
 import hashlib
 import json
 import os
 import re
+import shutil
 import stat
 import subprocess
 import sys
@@ -265,9 +295,172 @@ def marker_problems(root):
             "that entry" % (root, MARKER)]
 
 
+def sandbox_problems(platform=sys.platform):
+    """Why Claude Code's sandbox cannot be used on this machine. On macOS and Linux the status fields `available` and
+    `installed` speak of Windows only."""
+    needs = "a run needs macOS, Linux or WSL2"
+    if platform != "darwin" and not platform.startswith("linux"):
+        return ["no sandbox: this system has none that Claude Code can use: %s" % needs]
+    if not shutil.which("claude"):
+        return ["no sandbox: claude is not on the PATH"]
+    try:
+        r = subprocess.run(["claude", "sandbox", "status"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                           stderr=subprocess.DEVNULL, timeout=60)
+        status = json.loads(r.stdout)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        status = None
+    if isinstance(status, dict):
+        why = status.get("unavailableReason")
+        if why:
+            return ["no sandbox: %s" % " ".join(str(why).split())]
+        if status.get("supported") is False:
+            return ["no sandbox: Claude Code does not support its sandbox on this system: %s" % needs]
+    if platform == "darwin":
+        missing = [] if os.access("/usr/bin/sandbox-exec", os.X_OK) else ["/usr/bin/sandbox-exec"]
+        return ["no sandbox: %s is missing: it is a part of macOS" % m for m in missing]
+    missing = [name for name in ("bwrap", "socat") if not shutil.which(name)]
+    packages = ["bubblewrap" if name == "bwrap" else name for name in missing]
+    return ["no sandbox: %s not found on the PATH: install %s" % (" and ".join(missing), " and ".join(packages))] if missing else []
+
+
+def managed_problems(folder=None):
+    """Refusal lines for managed settings that switch a limit of the run off; folder: for the tests."""
+    import sandbox
+
+    files, unreadable = sandbox.managed_files(folder or sandbox.MANAGED)
+    out = []
+    for path in files:
+        try:
+            box = (sandbox.read_access(path) or ({}, {}))[0]
+        except Exception:  # nothing from the file is printed, only that it could not be read
+            unreadable.append(path)
+            continue
+        out += ["managed settings %s set sandbox.%s to %s, which outranks the run's own limits: whoever manages this machine "
+                "must take it out" % (path, k, json.dumps(v)) for k, v in sandbox.LOOSENED if box.get(k) is v]
+    return out + ["managed settings unknown: %s cannot be read" % p for p in unreadable]
+
+
+def writable_folders():
+    """The temp folders a script can write in the run's sandbox: allowWrite of its settings, and /tmp, which macOS's
+    allowWrite does not name but where Claude Code keeps a temp folder of its own."""
+    import sandbox
+
+    try:
+        return [os.path.realpath("/tmp")] + sandbox.temp_folders(sys.platform)
+    except OSError:  # sandbox.prepare names it
+        return [os.path.realpath("/tmp")]
+
+
+def path_problems(root):
+    """Refusal lines when a script of the run could plant a program that runs outside the sandbox."""
+    import sandbox
+
+    fix = "take it out of PATH and start Claude Code again"
+    entries, writable = os.environ.get("PATH", "").split(os.pathsep), writable_folders()
+    names = ("python3", "claude")
+    # the entry each program is found in; one that is not found could be planted in any of them
+    used = max(next((i for i, e in enumerate(entries) if shutil.which(os.path.join(os.path.abspath(e), n))), len(entries))
+               for n in names)
+    out = []
+    for i, entry in enumerate(entries):
+        if not entry:
+            out.append("PATH holds an empty entry, which means the current folder: %s" % fix)
+        elif not os.path.isabs(entry):
+            out.append("PATH holds the relative folder %s: %s" % (entry, fix))
+        elif sandbox.reaches(entry, root):
+            out.append("PATH holds %s, which lies in the project: %s" % (entry, fix))
+        elif any(sandbox.reaches(entry, f) for f in writable):
+            if i <= used:
+                out.append("PATH holds %s, where a script of the run could put its own python3 or claude: %s" % (entry, fix))
+        else:
+            for p in (os.path.join(entry, n) for n in names if os.path.islink(os.path.join(entry, n))):
+                into = "the project" if sandbox.reaches(p, root) else "a folder a script of the run can write" if any(
+                    sandbox.reaches(p, f) for f in writable) else None
+                if into:
+                    out.append("PATH holds %s, which leads into %s: %s" % (p, into, fix))
+    return out
+
+
+def target_held(repo, root, target, run, root_too):
+    """Refusal line when a worktree has the target branch checked out, the project root only with root_too; or None."""
+    folder = repo.holder(target)
+    here = folder and os.path.realpath(folder) == root
+    if not folder or (here and not root_too):
+        return None
+    branch = "projectrun/" + os.path.basename(run)
+    return "target branch checked out: %s in %s: %s" % (
+        target, folder, "git switch -c %s %s, or git switch %s when it exists" % (branch, target, branch) if here
+        else "git -C %s switch --detach" % folder)
+
+
+def launch_problems(root, run):
+    """Refusal lines of allow_rules.py add: by then no worktree at all may hold the target branch."""
+    import land
+
+    try:
+        target = land.read_run(root, run)[1]
+    except land.Failure as e:  # about the run index, not git
+        return [str(e)]
+    try:
+        if not target:
+            return ["no target branch: the project plan has no \"Target branch: <branch>\" line"]
+        repo = land.Repo(root)
+        repo.branch(target)
+        held = target_held(repo, root, target, run, True)
+        return [held] if held else []
+    except land.Failure as e:
+        return ["git: %s" % e]
+
+
+def repo_problems(root, run):
+    """Refusal lines about git's version and ref format, where the target branch is checked out, and the root's protected
+    files. A plan without a target branch, or a branch that is not there, is document_problems' to name."""
+    import land
+
+    try:
+        repo = land.Repo(root)
+        out = []
+        if repo.line("rev-parse", "--show-ref-format") == "reftable":  # a git without this format prints the option back
+            out.append("git: extensions.refStorage = reftable keeps the name of the checked-out branch where the run's guard "
+                       "cannot read it: remove the repository's other worktrees, then run: git refs migrate --ref-format=files")
+        try:
+            target = land.read_run(root, run)[1]
+            old = repo.branch(target) if target else None
+        except land.Failure:
+            old = None
+        if old is None:
+            return out
+        held = target_held(repo, root, target, run, False)
+        out += [held] if held else []
+        rows = land.changes(repo, old, "HEAD")
+        try:
+            land.protected_check(repo, old, "HEAD", rows)
+        except land.Refused as e:
+            out.append("protected files differ from %s%s: merge or change them so that both branches hold the same"
+                       % (target, str(e)[len("protected"):]))
+        fields = repo.git("--no-optional-locks", "status", "--porcelain", "-z", "--no-renames",
+                          "--untracked-files=all", "--ignore-submodules=none")[1].decode("utf-8", "surrogateescape").split("\0")
+        paths = [f[3:] for f in fields if f and not f[3:].startswith(".claude/worktrees/")
+                 and f != "?? .claude/settings.local.json"]
+        try:
+            land.protected_check(repo, "HEAD", "HEAD", [(p,) for p in paths])
+        except land.Refused as e:
+            out.append("protected files not committed%s: commit them on %s, let git ignore them, or take the changes back"
+                       % (str(e)[len("protected"):], target))
+        return out
+    except land.Failure as e:
+        return ["git: %s" % e]
+
+
 def check(root, run):
+    sys.path.insert(0, HERE)
+    import sandbox
+
+    real = os.path.realpath(root)
     problems = (document_problems(root, run) + ignore_problems(run) + usage_problems() + trust_problems(root)
-                + marker_problems(root))
+                + marker_problems(root) + sandbox_problems() + managed_problems() + sandbox.prepare(real, run)[1]
+                + path_problems(real) + repo_problems(real, run))
+    problems = list(dict.fromkeys(problems))  # the project plan is read by two checks
     for p in problems:
         print("refused: %s" % p)
     if problems:
@@ -310,13 +503,28 @@ def write_settings(path, data, newline, mode):
 
 
 def cleanup(root):
+    sys.path.insert(0, HERE)
+    import sandbox  # imports this file
+
+    def drop_sandbox():
+        """Take the run's sandbox settings file out: 0, or 1 when it cannot be deleted."""
+        try:
+            path = sandbox.drop(root)
+        except OSError as e:
+            print("cleanup: cannot remove %s (%s)" % (sandbox.settings_path(root), type(e).__name__), file=sys.stderr)
+            return 1
+        if path:
+            print("removed sandbox settings: %s" % path)
+        return 0
+
     if not os.path.isabs(os.environ.get("HOME", "")):
         print("cleanup: no usable HOME (empty or relative); nothing changed", file=sys.stderr)
         return 1
     rec = record_path(root)
     if not os.path.lexists(rec):
+        code = drop_sandbox()
         print("cleanup: no run allow rules recorded for %s" % root)
-        return 0
+        return code
     try:
         record, _ = read_json(rec)
         recorded = {"allow": record["rules"], "deny": record.get("deny", [])}
@@ -368,9 +576,10 @@ def cleanup(root):
         print("removed deny: %s" % r)
     for k, v in removed_env.items():
         print("removed env: %s=%s" % (k, v))
+    code = drop_sandbox()
     print("cleanup: %d run allow rule(s) and %d deny rule(s) removed from %s"
           % (len(removed["allow"]), len(removed["deny"]), settings))
-    return 0
+    return code
 
 
 AUDIT_EVENTS = ("PreToolUse", "PostToolUse", "PostToolUseFailure", "SubagentStart", "SubagentStop")
@@ -446,6 +655,21 @@ def genesis(root, run):
     return 0
 
 
+def trial_args(words):
+    """(commands, those named as already failing, minutes) of the trial's options, or None when they are wrong."""
+    commands, known, minutes = [], [], "30"
+    for name, value in zip(words[::2], words[1::2]):
+        if name == "--command":
+            commands.append(value)
+        elif name == "--already-failing":
+            known.append(value)
+        elif name == "--minutes" and re.fullmatch(r"[0-9]{1,4}(\.[0-9]{1,3})?", value, re.ASCII) and float(value) > 0:
+            minutes = value
+        else:
+            return None
+    return (commands, known, minutes) if len(words) % 2 == 0 else None
+
+
 def main(argv):
     if len(argv) == 4 and argv[1] == "check":
         return check(os.path.abspath(argv[2]), os.path.abspath(argv[3]))
@@ -453,7 +677,14 @@ def main(argv):
         return cleanup(os.path.abspath(argv[2]))
     if len(argv) == 4 and argv[1] == "genesis":
         return genesis(os.path.abspath(argv[2]), os.path.abspath(argv[3]))
-    print("start_check: usage: start_check.py check <project-root> <run-folder> | cleanup <project-root> | genesis "
+    options = trial_args(argv[4:]) if len(argv) >= 4 and argv[1] == "trial" else None
+    if options:
+        sys.path.insert(0, HERE)
+        import trial
+
+        return trial.trial(argv[2], os.path.abspath(argv[3]), *options)
+    print("start_check: usage: start_check.py check <project-root> <run-folder> | trial <project-root> <run-folder> "
+          "[--command <cmd>] ... [--already-failing <cmd>] ... [--minutes <n>] | cleanup <project-root> | genesis "
           "<project-root> <run-folder>", file=sys.stderr)
     return 2
 
