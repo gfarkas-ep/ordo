@@ -141,8 +141,8 @@ for c in "gi${J}t push origin main" "git pu${J}sh" "git ${J}push" "git $J  push"
   "ls # note ${J}git push" "# note ${J}git push origin main" "ls #$J git push" "echo a\\$J${NL}git push" "echo a\\\\${NL}git push" "git log --grep 'a$J'; git push" \
   "git log --grep 'a\\'${NL}git push" "bash -c \"gi${J}t push\"" "bash -c 'gi${J}t push'" "gi${J}t push <<'X'${NL}a${NL}X" "git commit -m \"\$(gi${J}t push)\"" "[[ -f a ]] ${J}&& git push" \
   "bash -c 'ls # a ${J}git push'"; do wsample run-push "$c"; done
-wsample rebase "gi${J}t rebase main"
-wsample rebase "ls <<'X' ; git reb${J}ase main${NL}a${NL}X"
+rsample deny rebase "$rp" "gi${J}t rebase main"; rsample deny rebase "$rp" "gi${J}t rebase main" -
+rsample deny rebase "$rp" "ls <<'X' ; git reb${J}ase main${NL}a${NL}X"; rsample deny rebase "$rp" "ls <<'X' ; git reb${J}ase main${NL}a${NL}X" -
 for c in "git switch ma${J}in" "gi${J}t switch $J main" "git checkout$J main" "cat <<X $J ; git switch main${NL}X"; do wsample run-target "$c"; done
 for c in "git com${J}mit -m x" "gi${J}t merge $B" "ls # x ${J}git commit -m x"; do rsample deny run-target "$wt/tgt" "$c"; done
 for c in "claude plugin ev${J}al . --no-publish && ls" "$ev $J && ls" "$ev # x ${J}ls" "python3 -I $hd/allow_rules.py $J remove $rp" \

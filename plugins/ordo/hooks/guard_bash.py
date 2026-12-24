@@ -16,13 +16,17 @@ stderr); it never exits 2, which would block.
 Matching is on argv. Unquoted `#` comments and heredoc bodies are text, not
 commands, and are skipped; a heredoc fed to bash|sh|zsh (`bash <<EOF`, `<<EOF | bash`, or a
 `bash -c "$(cat <<EOF`) is executed, so its body is checked as a command. The command is split on unquoted ; && || | & ( ) ` and
-newline. Prefixes sudo, env, K=V, `git -C/-c ...`, the keywords { ! do then else
+newline. More readings, as the shell reads it, can only add a denial: a backslash and a line break join a word (not in
+single quotes), a carriage return is a letter of its word (`a\\r#` starts no comment), and a `<<X` in quotes, a comment or
+arithmetic is no heredoc (shell_heredocs). Prefixes sudo, env, K=V, `git -C/-c ...`, the keywords { ! do then else
 elif if while until, and time, nohup, timeout, nice are looked through, and
 `bash|sh|zsh -c <string>` is parsed recursively up to 3 levels deep. A string
 nested deeper than that, or one that cannot be tokenised (unclosed quote), gets a
 raw-string regex scan for the same four families instead.
 Not inspected: eval, shell variables, scripts on disk, config-driven pull.rebase,
 command substitution inside double quotes, env -S, command/exec/xargs/find -exec.
+Not read as the shell does: a `<<X` in $[...], a[...] or an unquoted ${...}, a heredoc with a delimiter other than letters,
+digits and _ (`<<X-Y`) or with its closing line split by a backslash, a # right after `$(ls)`, and $'...'.
 
 Switch: a line `ordo guard_hook: off` (exactly that, lower-case, surrounding
 whitespace and CRLF allowed; `on` likewise; any other line is ignored; the last
@@ -58,6 +62,7 @@ KEYWORDS = {"{", "!", "do", "then", "else", "elif", "if", "while", "until"}
 TIMEOUT_ARG_OPTS = {"-k", "-s", "--kill-after", "--signal"}
 NICE_ARG_OPTS = {"-n", "--adjustment"}
 HEREDOC = re.compile(r"""<<(-?)\s*(?:'([^'\n]+)'|"([^"\n]+)"|\\?([A-Za-z_][A-Za-z0-9_]*))""")
+CR_AT_END = re.compile(r"(?<![\\\r])\r+(?=[ \t\n;&|()`]|$)")
 SHELL_BEFORE = re.compile(r"(?:^|[;&|(`\s/])(?:bash|sh|zsh)(?:\s+-\S+)*\s*$")
 SHELL_C_BEFORE = re.compile(r"(?:^|[;&|(`\s/])(?:bash|sh|zsh)\s+(?:-\S+\s+)*-[A-Za-z]*c\b")
 PIPE_TO_SHELL = re.compile(r"\|\s*(?:sudo\s+)?(?:\S*/)?(?:bash|sh|zsh)\b")
@@ -89,9 +94,10 @@ def is_danger_target(t):
     return t in RM_FIXED or t in home_targets() or re.fullmatch(r"/+\*?", t) is not None
 
 
-def tokenize(cmd, redir=None):
+def tokenize(cmd, redir=None, join=False):
     """Split into words, SEP for each unquoted separator char. ValueError on unclosed quote. With redir (run mode), an
-    unquoted `>` or `<` is written as redir[0] or redir[1]."""
+    unquoted `>` or `<` is written as redir[0] or redir[1]. With join, a backslash and a line break are removed as the
+    shell does (not in single quotes)."""
     tokens, word, in_word, quote, i = [], [], False, None, 0
 
     def flush():
@@ -107,6 +113,8 @@ def tokenize(cmd, redir=None):
                 quote = None
             else:
                 word.append(c)
+        elif join and c == "\\" and cmd[i + 1:i + 2] == "\n":
+            i += 1
         elif quote == '"':
             if c == '"':
                 quote = None
@@ -253,6 +261,7 @@ def scan_raw(cmd):
     rm_flag = re.compile(r"""(?:^|\s)["']?(?:--recursive|-[A-Za-z]*[rR][A-Za-z]*)""" + end)
     rm_target = re.compile(r"""(?:^|\s)["']?(?:/+\*?|""" + targets + r""")["']?(?=\s|$)""")
     cmd = re.sub(r"(?m)(?:^|(?<=\s))#.*$", "", cmd)
+    cmd += "\n" + cmd.replace("\\\n", "")  # as typed, and with the lines the shell joins
     for piece in re.split(r"[;&|\n()]+", cmd):
         for family, rx in rules:
             if rx.search(piece):
@@ -264,7 +273,8 @@ def scan_raw(cmd):
 
 
 def split_heredocs(cmd):
-    """Return (cmd without heredoc bodies, bodies fed to a shell). A heredoc with no closing line is left alone."""
+    """Return (cmd without heredoc bodies, bodies fed to a shell). A heredoc with no closing line is left alone.
+    Takes a `<<X` in quotes, a comment or arithmetic for a heredoc too: check() also reads shell_heredocs."""
     lines, out, shell_bodies, i = cmd.split("\n"), [], [], 0
     while i < len(lines):
         line = lines[i]
@@ -285,30 +295,103 @@ def split_heredocs(cmd):
     return "\n".join(out), shell_bodies
 
 
+def shell_heredocs(cmd):
+    """As split_heredocs, but a `<<X` in quotes, a comment or arithmetic is no heredoc. open_: the double quotes,
+    backticks, command parentheses "(" and arithmetic parentheses "((" open here. When something stays open at the end
+    the command was not understood: then this reading adds nothing to split_heredocs."""
+    out, shell_bodies, waiting, open_, i, done = [], [], [], [], 0, 0  # cmd[:done] is in out or dropped
+    while i < len(cmd):
+        c, top, step = cmd[i], open_[-1] if open_ else "", 1
+        if c == "\\":
+            step = 2
+        elif c in '"`':
+            if top == c:
+                open_.pop()
+            else:
+                open_.append(c)
+        elif cmd.startswith("$((", i) or (cmd.startswith("((", i) and top != '"'):
+            open_ += ["((", "(("]
+            step = 3 if c == "$" else 2
+        elif cmd.startswith("$(", i):
+            open_.append("(")
+            step = 2
+        elif top == '"':
+            pass
+        elif c == "'":
+            end = cmd.find("'", i + 1)
+            if end < 0:
+                return split_heredocs(cmd)
+            step = end + 1 - i
+        elif c == "(":
+            open_.append(top if top == "((" else "(")
+        elif c == ")" and top in ("(", "(("):
+            open_.pop()
+        elif top == "((":
+            pass
+        elif c == "#" and (i == 0 or cmd[i - 1] in " \t\n;&|()`"):
+            end = cmd.find("\n", i)
+            step = (end if end >= 0 else len(cmd)) - i
+        elif cmd.startswith("<<<", i):
+            step = 3
+        elif HEREDOC.match(cmd, i):
+            waiting.append(HEREDOC.match(cmd, i))
+            step = waiting[-1].end() - i
+        elif c == "\n" and waiting:
+            at = i + 1
+            for m in waiting:
+                word = m.group(2) or m.group(3) or m.group(4)
+                close = re.compile("^%s%s$" % ("\t*" if m.group(1) else "", re.escape(word)), re.M).search(cmd, at)
+                if close:
+                    before = cmd[cmd.rfind("\n", 0, m.start()) + 1:m.start()]
+                    if (SHELL_BEFORE.search(before) or SHELL_C_BEFORE.search(before)
+                            or PIPE_TO_SHELL.search(cmd[m.end():i])):
+                        shell_bodies.append(cmd[at:close.start()])
+                    at = close.end() + 1
+            waiting = []
+            out.append(cmd[done:i + 1])
+            done, step = at, at - i
+        i += step
+    return split_heredocs(cmd) if open_ else ("".join(out) + cmd[done:], shell_bodies)
+
+
 def check(cmd, depth=0):
-    cleaned, shell_bodies = split_heredocs(cmd)
-    family = check_text(cleaned, depth)
-    for body in shell_bodies:
-        family = family or check(body, depth + 1)
-    return family
+    """The family of a command, or None. Each later reading only adds denials to the first one."""
+    readings = [split_heredocs(cmd)]
+    if "<<" in cmd and depth <= MAX_DEPTH:  # each level doubles the work: not without end
+        readings.append(shell_heredocs(cmd))
+    for cleaned, shell_bodies in readings:
+        family = check_text(cleaned, depth)
+        for body in shell_bodies:
+            family = family or check(body, depth + 1)
+        if family:
+            return family
+    if "\r" in cmd:
+        # tokenize ends a word at a carriage return; the shell takes it as a letter of the word, so `a\r#` starts no
+        # comment: read the command that way too, without the ones that only end a word (CRLF line ends)
+        return check(CR_AT_END.sub("", cmd).replace("\r", "_"), depth)
+    return None
 
 
 def check_text(cmd, depth):
     if depth > MAX_DEPTH:
         return scan_raw(cmd)
-    try:
-        tokens = tokenize(cmd)
-    except ValueError:
-        return scan_raw(cmd)
-    segment = []
-    for tok in tokens + [SEP]:
-        if tok is SEP:
-            family = check_segment(segment, depth) if segment else None
+    for join in (False, True) if "\\\n" in cmd else (False,):
+        try:
+            tokens = tokenize(cmd, join=join)
+        except ValueError:
+            family = scan_raw(cmd)
             if family:
                 return family
-            segment = []
-        else:
-            segment.append(tok)
+            continue
+        segment = []
+        for tok in tokens + [SEP]:
+            if tok is SEP:
+                family = check_segment(segment, depth) if segment else None
+                if family:
+                    return family
+                segment = []
+            else:
+                segment.append(tok)
     return None
 
 

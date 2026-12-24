@@ -2,6 +2,7 @@
 
 Versions, newest first. 0.12.0 is a breaking change.
 
+- 0.37.1 closes three gaps in the guard hook, where a denied git or `rm` command could pass in a normal session: after a `<<X` that is only text (in quotes, a comment or arithmetic), when a word of the command is split by a backslash and a line break, and after a carriage return before a `#`. Ordinary commands and real here-documents stay allowed. One new false denial is possible: a real here-document inside `$((cmd) ...)` or `((cmd) ...)` is read as arithmetic. A command substitution inside double quotes (`echo "$(git rebase main)"`) stays a known limit; README, Known limits, also lists the rare spellings that can still pass.
 - 0.37.0 runs every project run (`/ordo:projectrun`) inside Claude Code's sandbox, so a script in a run can no longer change anything outside the project (temporary folders apart), change the project's protected files or reach the network. Before, only typed commands were checked, and a script could do anything you can. Normal sessions do not change. There is no switch to run without the sandbox.
   - New needs: macOS, Linux or WSL2 with a working sandbox (Linux and WSL2: `bubblewrap` and `socat`), and git 2.38 or later. Nothing was run in a real Linux sandbox.
   - Network: a run reaches nothing by default. New project plan lines `Sandbox network: <host>, *.<host>, localhost:<port>` and `Sandbox local access: on` open what your tests need; the launch summary shows them, your own settings that widen the run, and what changed since the last launch.

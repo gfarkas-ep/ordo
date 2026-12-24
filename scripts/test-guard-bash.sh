@@ -119,6 +119,48 @@ sample allow - $'cat <<EOF | grep x\ngit rebase main\nEOF'
 sample allow - $'cat <<EOF | bash\necho hi\nEOF'
 # unterminated heredoc is not a heredoc: the text is still scanned
 sample deny rebase $'cat <<EOF\ngit rebase main'
+# --- item 45: read as the shell reads it. J: a backslash and a line break, which the shell removes outside quotes and in
+# double quotes, not in single quotes or a comment
+J=$'\\\n'; CR=$'\r'
+for c in "git pu${J}sh --force" "git push --fo${J}rce" "gi${J}t push -f" "git \"pu${J}sh\" --force" "bash -c 'git pu${J}sh --force'" \
+  "ls # note ${J}git push --force" "echo \"oops; git pu${J}sh --force" "echo \"oops; ls # note ${J}git push --force" "ls 'a${J}git push --force"; do sample deny force-push "$c"; done
+sample deny rebase "git reb${J}ase main"
+sample deny rm-recursive "rm -rf $J/"
+sample deny rm-recursive "rm -r${J}f \"\$HO${J}ME\""
+for c in "git 'pu${J}sh' --force" "git push $J  origin $J  main" "make a $J  && git status $J  | cat" "echo git push $J  --force" \
+  "git commit -m \"a ${J}git push --force\"" "echo a $J# git push --force" "ls a\\\\"$'\n'"echo --force"; do sample allow - "$c"; done
+# a carriage return is part of a word for the shell, so a # after it starts no comment; with CRLF line ends all stays denied
+for c in "echo a$CR#; git push --force" "echo $CR#; git push --force" "echo a$CR#; git push --force$CR"$'\n' "git -C x${CR}y push --force" \
+  "git push --force$CR"$'\n' "ls$CR"$'\n'"git push -f$CR"$'\n' "${CR}git push --force" "git$CR push --force" \
+  "bash -c 'echo a$CR#; git push --force'" "echo \"oops; ls a$CR#; git push --force"; do sample deny force-push "$c"; done
+sample deny rebase "git rebase$CR"$'\n'
+sample deny rebase "ls x$CR# ; git rebase main"
+sample deny rm-recursive "ls x$CR# ; rm -rf /"
+sample deny rm-recursive "rm -rf ~$CR"$'\n'
+for c in "echo a$CR # git push --force" "ls$CR"$'\n'"# git push --force$CR"$'\n'"ls$CR" "echo \"a$CR# git push --force\"" "git commit -m \"a$CR"$'\n'"git rebase\"$CR" \
+  "git push \\$CR"$'\n'"  --force$CR"; do sample allow - "$c"; done
+# a <<X in quotes, a comment or arithmetic is no here-document: the lines after it run
+hid() { printf '%s\n%s\nX' "$1" "${2-git push --force}"; }
+for c in 'echo "<<X"' "echo '<<X'" 'echo a # <<X' 'echo $((1<<X))' '((1<<X))' 'echo "$((1<<X))"' \
+  $'echo "a\nb <<X"' "echo \"it's <<X\"" 'echo "$(echo "<<X")"' 'echo "a\" <<X"' "echo it\\'s '<<X'" 'echo a#b "<<X"' '# it'"'"'s <<X' \
+  $'cat <<A\nit\'s "\nA\necho "<<X"' "ls x$CR# ; echo '<<X'" "echo a $J# <<X"; do
+  sample deny force-push "$(hid "$c")"
+done
+sample deny rebase "$(hid 'echo "<<X"' 'git rebase main')"
+sample deny rm-recursive "$(hid 'ls # <<X' 'rm -rf ~')"
+sample deny force-push "$(hid "bash -c 'echo \"<<X\"" 'git push --force')'"
+sample deny force-push "$(hid 'echo "<<X"' "git pu${J}sh --force")"
+# CRLF line ends: the closing line is X and a carriage return
+sample deny force-push "cat <<X$CR"$'\na\n'"X$CR"$'\ngit push --force\nX'
+# real here-documents: the body stays text, whatever stands before the operator
+for c in $'cat <<A <<\'B\'\ngit rebase\nA\nit\'s git push -f\nB\nls' $'echo "it\'s" # it\'s\ncat <<"X"\ngit rebase main\nX' $'echo $((1<<2)); cat <<X\ngit rebase main\nX' \
+  $'(cd a; cat <<X\ngit rebase main\nX\n)' $'x=`cat <<X\ngit rebase main\nX\n`' $'echo "${a:-b}" ${#a} a#b; cat <<-X\n\tgit rebase main\n\tX' "cat $J<<X"$'\ngit rebase main\nX' \
+  "cat <<X $J | grep a"$'\ngit rebase main\nX' $'cat <<\'X\'\ngit rebase \\\nX\nls' $'git commit -m "it\'s\n\n$(cat <<\'EOF\'\nDon\'t git rebase or `git push --force` "x\nEOF\n)" && git status' \
+  $'git commit -m "docs: a <<X b\n\nno git rebase, git push --force\nX"' $'cat <<\'X\'\n"<<Y\nX\ngit status' $'cat <<<X\ngit status\nX' \
+  $'echo $\'it\\\'s\'; cat <<X\ngit rebase main\nX' $'echo "$(case a in a) echo b;; esac)" ${a%%((*}; cat <<X\ngit rebase main\nX' \
+  $'case a in a) cat <<X\ngit rebase main\nX\n;; esac' $'if [ -f a ]; then cat > "$f" <<X\ngit rebase main\nX\nfi' $'python3 - "$x" <<\'X\'\ns = "git rebase"\nX'; do
+  sample allow - "$c"
+done
 # --- raw scan must not backtrack exponentially --------------------------------------
 total=$((total + 1))
 slow=$(python3 -c 'print("echo \"x; git" + " -C" * 40 + " x")')
@@ -718,6 +760,16 @@ PY
 for pair in guard_bash.py:guard_run guard_run.py:guard_bash; do
   if stdlib_only "${pair%%:*}" "${pair##*:}"; then pass "${pair%%:*} imports only the standard library and ${pair##*:}"; else fail "${pair%%:*} imports a non-stdlib module"; fi
 done
+
+# --- here-documents fed to a shell, nested 20 deep: no exponential time (run_limited kills a hang after 3 s) ---
+total=$((total + 1))
+deep=$(python3 -c 'n = range(20); print("\n".join(["bash <<E%d" % i for i in n] + ["ls"] + ["E%d" % i for i in reversed(n)] + ["bash <<Z", "git push --force", "Z"]))')
+t0=$(python3 -c 'import time; print(time.time())')
+run_limited "$(jq -n --arg c "$deep" '{tool_name: "Bash", tool_input: {command: $c}}')"
+t1=$(python3 -c 'import time; print(time.time())')
+ms=$(python3 -c "print(round(($t1 - $t0) * 1000))")
+case $rc:$out in 0:*"rule force-push"*) hit=1 ;; *) hit=0 ;; esac
+if [ "$hit" = 1 ] && [ "$ms" -lt 500 ]; then pass "20 nested here-documents: deny(force-push) in $ms ms"; else fail "20 nested here-documents: rc=$rc out=${out:-<empty>} err=$err ${ms} ms (want deny(force-push), < 500)"; fi
 
 # --- latency: all payloads again, average per call --------------------------
 now() { python3 -c 'import time; print(time.time())'; }
