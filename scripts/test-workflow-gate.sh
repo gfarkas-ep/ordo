@@ -2,7 +2,7 @@
 # Tests for plugins/ordo/hooks/workflow_gate.py (the workflow gate's per-session record, `reset`, the switch).
 # Free: a throwaway HOME, synthetic hook payloads on stdin, no network, no Claude run.
 # Seams: the entry point (hook JSON on stdin -> exit code, stdout, stderr, the store under HOME) and the store helpers
-# T1b and T2 call (store_usable, write_record, has_record, remove_record, gate_is_off), run from python3 -c.
+# T1b and T2 call (record_writable, write_record, has_record, remove_record, gate_is_off), run from python3 -c.
 # Set WORKFLOW_GATE=<path> to test another script.
 set -u
 
@@ -15,6 +15,7 @@ work=$(mktemp -d "$tmp_root/wgate-test.XXXXXX")
 cleanup() {
   if [ -n "${work:-}" ] && [ -d "$work" ] && [ "${work#"$tmp_root"/}" != "$work" ]; then
     chmod -R u+rwx "$work" 2>/dev/null || true
+    command -v chflags >/dev/null && chflags -R nouchg "$work" 2>/dev/null
     rm -r "$work"
   fi
 }
@@ -57,18 +58,19 @@ if [[ "$t" =~ ^[0-9]+$ ]] && [ $((now - t)) -ge 0 ] && [ $((now - t)) -le 60 ] &
 else fail "record content: [$t]"; fi
 [ "$(ls -A "$STORE")" = "$(code sid-one)" ] && pass "the store holds only the record (no temp file left)" || fail "store listing: $(ls -A "$STORE" | tr '\n' ' ')"
 [ "$(wg has_record sid-one)" = True ] && [ "$(wg has_record sid-two)" = False ] && pass "has_record: true for the written session, false for another" || fail "has_record"
-[ "$(wg store_usable)" = True ] && pass "store_usable: true for a 700 folder" || fail "store_usable on a good store"
+[ "$(wg record_writable sid-one)" = True ] && [ "$(ls -A "$STORE")" = "$(code sid-one)" ] && pass "record_writable: true for a 700 folder, no temp file left" || fail "record_writable on a good store"
+[ "$(wg record_writable sid-two)" = True ] && [ "$(wg has_record sid-two)" = False ] && pass "record_writable makes no record" || fail "record_writable made a record"
 # near miss: the existing usage-log folder (~/.config/ordo, 700) is reused, the store folder made inside it
 reset_store; mkdir -p "$HOME/.config/ordo"; chmod 700 "$HOME/.config/ordo"; printf 'x\n' > "$HOME/.config/ordo/usage.jsonl"
 [ "$(wg write_record sid-one)" = True ] && [ -f "$(rec sid-one)" ] && [ "$(cat "$HOME/.config/ordo/usage.jsonl")" = x ] && pass "an existing ~/.config/ordo is reused; usage.jsonl untouched" || fail "existing parent"
 
 # ---- an unusable store: every helper says no, nothing is written
-# unusable <label>: store_usable False, write_record False, has_record False, no record file
+# unusable <label>: record_writable False, write_record False, has_record False, no record file
 unusable() {
   local u w h e
-  u=$(wg store_usable); e=$(cat "$work/wgerr"); w=$(wg write_record sid-one); e=$e$(cat "$work/wgerr"); h=$(wg has_record sid-one); e=$e$(cat "$work/wgerr")
+  u=$(wg record_writable sid-one); e=$(cat "$work/wgerr"); w=$(wg write_record sid-one); e=$e$(cat "$work/wgerr"); h=$(wg has_record sid-one); e=$e$(cat "$work/wgerr")
   if [ "$u" = False ] && [ "$w" = False ] && [ "$h" = False ] && [ ! -e "$(rec sid-one)" ] && [ -z "$e" ]; then pass "unusable store: $1"
-  else fail "unusable store: $1 (usable=$u write=$w has=$h err=$e)"; fi
+  else fail "unusable store: $1 (writable=$u write=$w has=$h err=$e)"; fi
 }
 for m in 750 705 770 777; do
   reset_store; mkdir -p "$STORE"; chmod "$m" "$STORE"; unusable "existing folder with mode $m"
@@ -84,7 +86,7 @@ unusable "a parent folder (~/.config/ordo) is a symlink"
 # a symlinked ~/.config is followed, as usage_log.py and usage_capture.py do (dotfile setups); the folders below it are not
 reset_store; mkdir -p "$work/elsewhere3"; ln -s "$work/elsewhere3" "$HOME/.config"
 r=$(wg write_record sid-one); e=$(cat "$work/wgerr")
-if [ "$r" = True ] && [ "$(wg store_usable)" = True ] && [ "$(wg has_record sid-one)" = True ] && [ -f "$work/elsewhere3/ordo/workflow-gate/$(code sid-one)" ] \
+if [ "$r" = True ] && [ "$(wg record_writable sid-one)" = True ] && [ "$(wg has_record sid-one)" = True ] && [ -f "$work/elsewhere3/ordo/workflow-gate/$(code sid-one)" ] \
    && [ "$(mode_of "$work/elsewhere3/ordo")" = 700 ] && [ "$(mode_of "$work/elsewhere3/ordo/workflow-gate")" = 700 ] && [ -z "$e" ]; then
   pass "a symlinked HOME/.config is followed: the store is made 700 under its target and is usable"
 else fail "symlinked HOME/.config (write=$r err=$e)"; fi
@@ -108,7 +110,7 @@ def racing(path, mode=0o777, *, dir_fd=None):
     real(path, int(sys.argv[2], 8), dir_fd=dir_fd)
     raise FileExistsError(17, "File exists", path)
 os.mkdir = racing
-print(w.write_record("sid-one"), w.store_usable())' "$HOOKS" "$1" 2>"$work/wgerr"
+print(w.write_record("sid-one"), w.record_writable("sid-one"))' "$HOOKS" "$1" 2>"$work/wgerr"
 }
 reset_store; r=$(race 700)
 [ "$r" = "True True" ] && [ -f "$(rec sid-one)" ] && [ ! -s "$work/wgerr" ] && pass "mkdir race (FileExistsError, folders made 700 by the other process): the write succeeds" || fail "mkdir race: [$r] $(cat "$work/wgerr")"
@@ -122,10 +124,10 @@ if [ "$(id -u)" != 0 ]; then
 else echo "skip - unwritable HOME and folder: running as root"; fi
 for h in "" "relative/home"; do
   reset_store
-  r=$(cd "$work" && HOME="$h" python3 -I -c 'import sys;sys.dont_write_bytecode=True;sys.path.insert(0,sys.argv[1]);import workflow_gate as w;print(w.store_usable(), w.write_record("s"), w.has_record("s"))' "$HOOKS" 2>&1)
+  r=$(cd "$work" && HOME="$h" python3 -I -c 'import sys;sys.dont_write_bytecode=True;sys.path.insert(0,sys.argv[1]);import workflow_gate as w;print(w.record_writable("s"), w.write_record("s"), w.has_record("s"))' "$HOOKS" 2>&1)
   [ "$r" = "False False False" ] && [ ! -e "$work/relative" ] && pass "HOME [$h]: unusable, nothing written" || fail "HOME [$h]: $r"
 done
-r=$(cd "$work" && env -u HOME python3 -I -c 'import sys;sys.dont_write_bytecode=True;sys.path.insert(0,sys.argv[1]);import workflow_gate as w;print(w.store_usable(), w.write_record("s"))' "$HOOKS" 2>&1)
+r=$(cd "$work" && env -u HOME python3 -I -c 'import sys;sys.dont_write_bytecode=True;sys.path.insert(0,sys.argv[1]);import workflow_gate as w;print(w.record_writable("s"), w.write_record("s"))' "$HOOKS" 2>&1)
 [ "$r" = "False False" ] && pass "HOME unset: unusable" || fail "HOME unset: $r"
 reset_store
 [ "$(wg write_record "")" = False ] && [ "$(wg has_record "")" = False ] && pass "empty session ID: no record" || fail "empty session ID"
@@ -170,10 +172,10 @@ wg write_record sid-one >/dev/null
 left=$(ls -A "$STORE" | sort | tr '\n' ' ')
 want=$(printf '%s\n' $FRESH .tmp-notes .tmp-0123456789abcdef .tmp-0123456789abcdef-xyz "$(code sid-one)" | sort | tr '\n' ' ')
 [ "$left" = "$want" ] && pass "sweep removes a stale .tmp-<16hex>-<hex> file; a fresh one and other .tmp names stay" || fail "stale temp sweep: [$left] want [$want]"
-# has_record and store_usable never delete: the sweep runs on a write only
+# has_record and record_writable delete no record: the sweep runs on a write only
 reset_store; mkdir -p "$STORE"; chmod 700 "$STORE"; printf '%s\n' "$(ago 31)" > "$STORE/$OLD"
-wg has_record sid-one >/dev/null; wg store_usable >/dev/null
-[ -e "$STORE/$OLD" ] && pass "sweep runs on a write only (has_record and store_usable delete nothing)" || fail "sweep outside a write"
+wg has_record sid-one >/dev/null; wg record_writable sid-one >/dev/null
+[ -e "$STORE/$OLD" ] && pass "sweep runs on a write only (has_record and record_writable delete no old record)" || fail "sweep outside a write"
 
 # ---- reset: SessionStart (every source) and SessionEnd remove this session's record (payload shapes from the T0 probe)
 # fire <entry> <payload>: runs the hook (cwd = $proj); sets out, err, rc
@@ -486,6 +488,73 @@ if [ "$(id -u)" != 0 ]; then
 else echo "skip - gate with an unwritable HOME: running as root"; fi
 reset_store
 fire gate "$(edit_pl)"; denies "a missing store is made, then the call denied"
+# item 46: before it refuses, the gate tries the write; a record that cannot be written now lets the call through
+# nothing_left <label>: the store folder is there and holds no file (no trial file, no record)
+nothing_left() { [ -d "$STORE" ] && [ -z "$(ls -A "$STORE")" ] && pass "gate: $1 -> nothing left in the store" || fail "gate: $1, store holds [$(ls -A "$STORE" 2>&1)]"; }
+empty_store() { reset_store; mkdir -p "$STORE"; chmod 700 "$STORE"; }
+# a folder that takes no new files, stand-in that also works on Linux and as root: a sitecustomize.py that fails every
+# file creation made relative to a folder descriptor (only the store's files are made that way)
+mkdir -p "$work/nofiles"
+cat > "$work/nofiles/sitecustomize.py" <<'EOF'
+import errno, os
+real_open = os.open
+def no_new_files(path, flags, mode=0o777, *, dir_fd=None):
+    if dir_fd is not None and flags & os.O_CREAT:
+        raise PermissionError(errno.EPERM, "Operation not permitted", path)
+    return real_open(path, flags, mode, dir_fd=dir_fd)
+os.open = no_new_files
+EOF
+empty_store; export PYTHONPATH="$work/nofiles"
+fire gate "$(edit_pl)"; passes "the store takes no new files (stand-in), Edit"
+fire gate "$(write_pl)"; passes "the store takes no new files (stand-in), Write"
+fire gate "$(bash_pl 'git commit -m x')"; passes "the store takes no new files (stand-in), git commit"
+unset PYTHONPATH
+nothing_left "the store takes no new files (stand-in)"
+# the same with the real flag, macOS only
+if [ "$(uname)" = Darwin ]; then
+  empty_store; chflags uchg "$STORE"
+  fire gate "$(edit_pl)"; passes "the store folder is immutable (chflags uchg), Edit"
+  fire record "$(skill_pl ordo:workflow)"; fire gate "$(edit_pl)"; passes "immutable store folder, Edit after a load that could not be recorded"
+  chflags nouchg "$STORE"; nothing_left "immutable store folder"
+else echo "skip - immutable store folder (chflags uchg): macOS only"; fi
+# a full disk, stand-in: a file size limit of 0, so the trial file is made and the write into it fails (half-way).
+# Output goes through pipes only: the limit would hide anything written to a file
+# fullgate <payload>: the gate under the limit; sets out (stdout and stderr), err, rc
+fullgate() {
+  out=$(cd "$proj" && ulimit -f 0 && printf '%s' "$1" | python3 "$gate" gate 2>&1) && rc=0 || rc=$?; err=""
+}
+empty_store
+fullgate "$(edit_pl)"; passes "no data can be written (file size limit 0), Edit"
+fullgate "$(bash_pl 'git commit -m x')"; passes "no data can be written (file size limit 0), git commit"
+nothing_left "no data can be written"
+# a folder at the record's name
+empty_store; mkdir "$(rec sid-one)"
+fire gate "$(edit_pl)"; passes "a folder at the record's name, Edit"
+[ -d "$(rec sid-one)" ] && [ "$(ls -A "$STORE")" = "$(code sid-one)" ] && pass "gate: the folder at the record's name is left alone, no trial file" || fail "gate: store holds [$(ls -A "$STORE")]"
+# near misses: a healthy store still denies, and the trial leaves no record that would open the gate
+empty_store; mkdir "$(rec sid-two)"; fire gate "$(edit_pl)"; denies "a folder at another session's record name"
+empty_store; ln -s "$work/nowhere" "$(rec sid-one)"; fire gate "$(edit_pl)"; denies "a symlink at the record name (a write replaces it)"
+[ -L "$(rec sid-one)" ] && [ "$(ls -A "$STORE")" = "$(code sid-one)" ] && [ ! -e "$work/nowhere" ] && pass "gate: the symlink and its target are left alone by the trial" || fail "gate: trial changed the symlink"
+empty_store; fire gate "$(edit_pl)"; denies "a healthy store"
+nothing_left "after a deny"
+fire gate "$(edit_pl)"; denies "a healthy store, the next call too"
+# the trial runs only when the gate is about to deny: every other call leaves the store folder untouched
+# untouched <label> <payload>: the store folder's modification time (set to the past first) does not move
+mtime() { python3 -c 'import os,sys;print(int(os.stat(sys.argv[1]).st_mtime))' "$STORE"; }
+untouched() {
+  touch -t 202001010000 "$STORE"; local before; before=$(mtime)
+  fire gate "$2"; passes "$1"
+  [ "$(mtime)" = "$before" ] && pass "gate: $1 -> no trial write" || fail "gate: $1 wrote into the store"
+}
+untouched "Read, no record" "$(pre_pl Read '{"file_path":"/p/a.txt"}')"
+untouched "git status, no record" "$(bash_pl 'git status')"
+untouched "a helper's Edit" "$(edit_pl sid-one ag-1)"
+sw_files 'ordo workflow_gate: off\n' ''; untouched "switch off, Edit" "$(edit_pl)"; sw_files '' ''
+wg write_record sid-one >/dev/null; untouched "Edit with a record" "$(edit_pl)"
+# near miss for the check above: a deny does write into the folder (the trial)
+empty_store; touch -t 202001010000 "$STORE"; before=$(mtime); fire gate "$(edit_pl)"
+[ "$(mtime)" != "$before" ] && pass "gate: a deny tries a write in the store folder" || fail "gate: a deny wrote nothing"
+reset_store
 # AC4: Bash running `git commit`, through guard_bash's tokenizer and segment walk, is denied; text mentions pass
 reset_store
 while IFS= read -r c; do

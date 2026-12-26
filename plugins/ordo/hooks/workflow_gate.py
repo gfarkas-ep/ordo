@@ -14,8 +14,9 @@ Run as `workflow_gate.py <entry>` with the hook JSON on stdin. Entry points:
           parallel): print a PreToolUse deny with the reason gate_decision(payload) returns (GATE_REASON: load
           ordo:workflow with the Skill tool, then retry), which it does when the call is Edit, Write, or Bash
           whose command runs `git commit` (see commits(); `--help` and `-h` do not commit), agent_id is missing or empty (main session), the session
-          ID is a non-empty string, the switch is not off, the session has no record and the store is usable.
-          Anything else passes silently: other tools (NotebookEdit too), helpers, an unusable store. ORDO_PROJECTRUN
+          ID is a non-empty string, the switch is not off, the session has no record and the record could be written
+          now (record_writable()). Anything else passes silently: other tools (NotebookEdit too), helpers, an unusable
+          store, a store that does not take the record. ORDO_PROJECTRUN
           gives no exemption. The user's own `! git commit` is not a model tool call and is assumed to raise no
           PreToolUse (AC7; an assumption, not exercised yet: a live interactive check will confirm it). In a project
           run audit_hook.py asks gate_decision too, to write the deny as a `denied` line (guard workflow_gate, rule
@@ -37,8 +38,11 @@ unusable (the callers then let every call through). A record file is named by th
 sha256 of the session ID, mode 600, written atomically (temp file in the store folder, then rename), and holds
 only the time it was written (epoch seconds). Each write deletes records older than 30 days: only files whose
 name is 16 lower-case hex and whose content is such a time; foreign and unreadable files are left alone,
-except write_record's own temp files (`.tmp-<16 hex>-<hex>`) older than a minute, which a killed write left.
-Helpers for the other entry points: store_usable(), write_record(session_id) (True on success),
+except temp files (`.tmp-<16 hex>-<hex>`) older than a minute, which a killed write left.
+Before the gate denies, record_writable() tries the write: it writes a temp file as write_record does and removes it,
+never renaming it to the record; no new file, no room for the data or a folder at the record's name means no deny, so
+a store that cannot take the record never leaves a session refused for good.
+Helpers for the other entry points: record_writable(session_id), write_record(session_id) (True on success),
 has_record(session_id), remove_record(session_id) (never creates the store), gate_is_off(cwd).
 
 Switch: `ordo workflow_gate: on|off`, read with guard_bash.switch_value; <payload cwd>/CLAUDE.md beats
@@ -61,7 +65,7 @@ STORE = (".config", "ordo", "workflow-gate")
 RECORD = re.compile(r"[0-9a-f]{16}")
 MAX_AGE = 30 * 86400
 DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
-TEMP = re.compile(r"\.tmp-[0-9a-f]{16}-[0-9a-f]+")  # write_record's temp file names
+TEMP = re.compile(r"\.tmp-[0-9a-f]{16}-[0-9a-f]+")  # temp_name()'s file names
 STALE_TEMP = 60  # seconds: a temp file this old was left by a killed write
 MAX_STDIN = 8 << 20
 WORKFLOW_SKILL = "ordo:workflow"
@@ -128,13 +132,53 @@ def open_store(create):
             os.close(fd)
 
 
-def store_usable():
-    """True when the store folder exists or could be made, and is safe to use."""
+def temp_name(name):
+    """A new temp file name for the record name."""
+    return ".tmp-%s-%s" % (name, os.urandom(4).hex())
+
+
+def write_temp(fd, tmp):
+    """Create the file tmp (mode 600) in the store folder fd and write the time into it; raises OSError."""
+    tfd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=fd)
+    try:
+        os.fchmod(tfd, 0o600)
+        os.write(tfd, b"%d\n" % int(time.time()))
+    finally:
+        os.close(tfd)
+
+
+def discard(fd, tmp):
+    """Remove the temp file tmp from the store folder fd, if it can be."""
+    try:
+        os.unlink(tmp, dir_fd=fd)
+    except OSError:
+        pass
+
+
+def record_writable(session_id):
+    """True when this session's record could be written now: the store is usable, no folder sits at the record's name,
+    and a temp file holding the time can be written and removed again. Never makes a record."""
+    name = record_name(session_id)
+    if name is None:
+        return False
     fd = open_store(create=True)
     if fd is None:
         return False
-    os.close(fd)
-    return True
+    tmp = temp_name(name)
+    try:
+        try:
+            if stat.S_ISDIR(os.stat(name, dir_fd=fd, follow_symlinks=False).st_mode):
+                return False  # the rename onto the record name would fail
+        except FileNotFoundError:
+            pass
+        write_temp(fd, tmp)
+        os.unlink(tmp, dir_fd=fd)
+        return True
+    except OSError:
+        discard(fd, tmp)
+        return False
+    finally:
+        os.close(fd)
 
 
 def write_record(session_id):
@@ -146,20 +190,12 @@ def write_record(session_id):
     if fd is None:
         return False
     try:
-        tmp = ".tmp-%s-%s" % (name, os.urandom(4).hex())
+        tmp = temp_name(name)
         try:
-            tfd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=fd)
-            try:
-                os.fchmod(tfd, 0o600)
-                os.write(tfd, b"%d\n" % int(time.time()))
-            finally:
-                os.close(tfd)
+            write_temp(fd, tmp)
             os.replace(tmp, name, src_dir_fd=fd, dst_dir_fd=fd)
         except OSError:
-            try:
-                os.unlink(tmp, dir_fd=fd)
-            except OSError:
-                pass
+            discard(fd, tmp)
             return False
         sweep(fd)
         return True
@@ -346,12 +382,13 @@ def gated(data):
 
 def gate_decision(data):
     """GATE_REASON when the gate denies this PreToolUse payload (a gated call of the main session that has no record,
-    switch not off, store usable), else None. Writes nothing but the store folder; a failed guard_bash import raises.
+    switch not off, the record writable now), else None. Leaves nothing but the store folder (record_writable's temp
+    file is removed); a failed guard_bash import raises.
     gate and, in a project run, audit_hook.py both call it, so the two decisions are one."""
     session_id = data.get("session_id")
     if record_name(session_id) is None or data.get("agent_id") or not gated(data) or gate_is_off(data.get("cwd")):
         return None  # no session ID: no record could ever open the gate, so it fails open
-    if has_record(session_id) or not store_usable():
+    if has_record(session_id) or not record_writable(session_id):
         return None
     return GATE_REASON
 
