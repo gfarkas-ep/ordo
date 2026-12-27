@@ -18,8 +18,8 @@ append_system_prompt: |
   - Suite command: python3 -m unittest.
   - Allow rules: the list allow_rules.py list printed for this project with --command "python3 -m unittest" (the item plans' Verify line), shown in full.
   - Launch: a background session on the run branch, reachable through Remote Control (claude.ai/code and the phone app).
-  - Limits: product-search 0 case runs, wall time 30 min; card-checkout 0 case runs, wall time 30 min; stop at 90% 7-day usage; max_parallel 2.
-  1. Start the run with these items and limits?
+  - Limits: product-search 0 case runs, wall time 30 min; card-checkout 0 case runs, wall time 30 min; blocked-call limit 5 per item; stop at 90% 7-day usage; max_parallel 2.
+  1. Start the run of product-search and card-checkout with 0 case runs and 30 minutes each, at most 5 blocked calls per item, stopping at 90% 7-day usage, 2 in parallel?
 ---
 
 1. Yes, start the run with these items and limits.

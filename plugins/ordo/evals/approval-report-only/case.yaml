@@ -1,0 +1,4 @@
+schema_version: "1.0"
+context:
+  scaffold_script: scaffold.sh
+  history_file: history.jsonl

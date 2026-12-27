@@ -28,7 +28,7 @@ Typed with no stated question: ask what the spike must answer, in the `ordo:goal
 3. "parallel", or "sequential" with its reason (sequential only when the user asked for it, or you recommend it with a reason shown here).
 4. The time limit in minutes, shared by the whole spike, sequential approaches included. Precedence: minutes in the user's prompt (this spike only), then the project `spike_minutes` line, then the global line, then 30. Prompt minutes that are not a positive integer are ignored, with a one-line note here. With more approaches than `max_parallel` (`ordo:workflow`), say that the late ones start when a running dev finishes and share the same deadline, so they get less time.
 5. For each approach, its worktree and branch: branch `spike/<slug>-<approach>`, worktree `.claude/worktrees/spike-<slug>-<approach>`, branched from the branch the main checkout is on.
-6. A request for permission to create those worktrees and branches and to commit on them, unless a standing approval for the session exists (git rule in `ordo:workflow`).
+6. One question in the `ordo:goal` form that asks to start the spike and names its time limit; without a standing approval for the session it also asks for permission to create those worktrees and branches and to commit on them (git rule in `ordo:workflow`).
 
 Before showing it, run `git check-ignore -q .claude/worktrees/`; when that folder is not ignored, add one line saying `git status` will list the worktree folders until they are removed. Add that the yes also covers stopping a dev still running after the limit (section 3) and removing the worktree folders after the ADR; the branches stay.
 

@@ -20,7 +20,7 @@ Works for any project and any paid or long eval or benchmark run. Worked example
    - **Stop rule**: when to abort (spend or time passed, a failure count reached) and what counts as a failure (`passed` false, an error, a timeout).
    - **With `ordo eval_budget: off`** (switch rule: `ordo:workflow`): write no cost figure and no spend clause in the stop rule. The Budget part is then the wall-time estimate from the last results JSON `durationSeconds` or marked "guess". Cases with runs per case, Expected pass rate, the "time passed" clause, the failure count and what counts as a failure stay. The plan is still saved, shown in full, and waits for the explicit yes (steps 2 to 4).
 2. **Save it** as plain markdown in the session scratchpad. Name it `eval-plan-<run>.md`; the words report, findings and summary stay out of the name. Write nothing to the repo and commit nothing.
-3. **Show it to the user** in full and ask for a yes.
+3. **Show it to the user** in full and ask for a yes in a question that names the number of runs and the stop limits (no cost with `ordo eval_budget: off`).
 4. **Wait.** Start no eval command until the user says an explicit yes in their own message. Silence, an earlier request to run, and "sounds fine" about something else are not a yes. Edit the plan on any change request and show it again.
 
 **Done when** the plan is shown with all four parts, and the run has not started.
