@@ -2,7 +2,37 @@
 
 # ordo
 
-ordo makes Claude Code work to a discipline: process sized by tier (a typo fix gets none, a risky change gets a spec, a reviewed plan and a review), review rounds that are capped and then go to you, and one goal at a time. Seven agents and fifteen skills carry it out: the main session acts as the architect, who plans, sets test seams and delegates, and the role agents are the means.
+**A Claude Code plugin that matches the process to the risk of the change.**
+
+Without a set process, a typo and a database change can get the same treatment: too much checking or too little. ordo has Claude Code size each change first, then do only the work that size needs.
+
+| Change | What happens |
+|---|---|
+| **Tier 0:** no behaviour change, such as a typo | It is just done |
+| **Tier 1:** a behaviour change | Tests first, then a code review |
+| **Tier 2:** risky or hard to undo | A spec, a plan reviewed by separate agents and approved by you, then tests first, code review, QA and acceptance |
+
+- **It comes back to you instead of looping.** Automatic review rounds are capped at three.
+- **It works on one goal at a time.** A side request gets one question: do it now, or park it?
+- **It asks before it commits or pushes.** A hook also blocks rebases and force pushes.
+- **It can work unattended, on your own machine.** You approve the plans and limits, then a [project run](#project-run) builds several roadmap items inside Claude Code's sandbox. It parks anything that needs your decision and logs every tool call.
+
+## Quick start
+
+You need Claude Code and `python3`.
+
+```bash
+claude plugin marketplace add gfarkas-ep/ordo
+claude plugin install ordo@ordo-marketplace
+```
+
+Restart Claude Code, open one of your projects and ask for a small change, for example "add a `--json` flag to the CLI". The first thing Claude prints is a line such as `Tier 1: two files, no contract change`. The work then follows that tier.
+
+ordo costs extra time and tokens. See [When not to use it](#when-not-to-use-it), and [Switches](#switches) to turn single steps off. The sandbox has limits too: see [what it stops and what it does not](#what-the-sandbox-stops-and-what-it-does-not).
+
+## What is inside
+
+Seven agents and fifteen skills. The main session acts as the architect: it plans and delegates, and the agents do the work.
 
 | Name | Kind | Job |
 |---|---|---|
@@ -30,14 +60,6 @@ ordo makes Claude Code work to a discipline: process sized by tier (a typo fix g
 | `ordo:improve` | skill | Turns one lesson into a checked eval case and a local add-on change to an ordo skill or agent, applied only after your pick; also shows the effective stack, the add-on history, restores an earlier version and offers a contributor PR; only when you invoke it |
 
 The tier workflow that ties them together is the `ordo:workflow` skill; the SessionStart hook tells the main session to load it.
-
-## Quick start
-
-1. Install the plugin as described under Install and uninstall below (two commands).
-2. Restart Claude Code.
-3. Start a session in one of your projects.
-4. Look for the session-start line `ordo: load the ordo:workflow skill before your next reply (tiers, agents, skills).` Seeing it means the plugin is active.
-5. Ask for a change that alters behaviour, for example "add a `--json` flag to the CLI". The first thing Claude prints is a one-line tier statement such as `Tier 1: two files, no contract change`; the work then follows that tier.
 
 ## Worked example
 
@@ -75,7 +97,7 @@ ordo adds process, and process costs time and tokens. Skip it, or switch parts o
 
 2. Optional: add the extra rules (sections 1-4 and 6 of `claude-md/CLAUDE.md`: the Karpathy-derived coding principles and the Truth Protocol) to your personal instructions. The tier workflow is not in that file any more; it comes from `ordo:workflow`. Open `~/.claude/plugins/marketplaces/ordo-marketplace/claude-md/CLAUDE.md` (where a GitHub-installed marketplace is cloned) or `claude-md/CLAUDE.md` in the repository, and merge the parts you want into `~/.claude/CLAUDE.md` by hand.
 
-Restart Claude Code after installing. Updates: `claude plugin marketplace update ordo-marketplace`, then `claude plugin update ordo@ordo-marketplace`. Auto-update is off by default for this marketplace; turn it on in `/plugin` under Marketplaces (select ordo-marketplace, turn on auto-update).
+Restart Claude Code after installing. To check that the plugin is active, look for the session-start line `ordo: load the ordo:workflow skill before your next reply (tiers, agents, skills).` Updates: `claude plugin marketplace update ordo-marketplace`, then `claude plugin update ordo@ordo-marketplace`. Auto-update is off by default for this marketplace; turn it on in `/plugin` under Marketplaces (select ordo-marketplace, turn on auto-update).
 
 ### Uninstall
 
